@@ -1,6 +1,6 @@
 from collections import Counter
 
-from utils import benchmark, get_input, test
+from utils import benchmark, get_day, test
 from utils.parsing import extract_ints
 
 
@@ -115,7 +115,7 @@ expected2 = 65601038650482
 
 def main():
     test(part1, test1, expected1)
-    raw = get_input(__file__)
+    raw = get_day(11)
     benchmark(part1, raw)
     test(part2, test2, expected2)
     benchmark(part2, raw)
