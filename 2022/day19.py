@@ -13,15 +13,14 @@ from itertools import (
     combinations,
     pairwise,
 )
-from math import sqrt, floor, ceil, gcd, sin, cos, atan2
+from math import sqrt, floor, ceil, gcd, sin, cos, atan2, inf
 from multiprocessing import Pool
 
-import numpy as np
+from tqdm import tqdm
 
 from otqdm import otqdm
 
-from utils import benchmark, debug_print, debug_print_grid, debug_print_sparse_grid, get_day, pipe, extract_ints, \
-    debug_print_recursive
+from utils import benchmark, debug_print, get_day, pipe, extract_ints, debug_print_recursive
 
 test = """Blueprint 1:
   Each ore robot costs 4 ore.
@@ -33,106 +32,157 @@ Blueprint 2:
   Each clay robot costs 3 ore.
   Each obsidian robot costs 3 ore and 8 clay.
   Each geode robot costs 3 ore and 12 obsidian.""".replace("\n  ", " ")
-fake_test = """Blueprint 1:
-  Each ore robot costs 1 ore.
-  Each clay robot costs 1 ore.
-  Each obsidian robot costs 1 ore and 1 clay.
-  Each geode robot costs 1 ore and 1 obsidian.""".replace("\n  ", " ")
 
 raw = get_day(19, test)
-lines = test.split("\n")
+lines = raw.split("\n")
 
 
-def build_within_budget(bluepint, build, budget):
-    return not np.any(bluepint.dot(build) > budget)
-
-
-def one_hot(k):
-    ret = np.zeros(4, int)
-    ret[k] = 1
-    return ret
-
-
-def build_list_iterator(blueprint: np.ndarray, resources: np.ndarray):
-    build_list = np.zeros(4, int)
-    defer = []
-    for big_digit in reversed(range(4)):
-        while build_within_budget(blueprint, np.add(one_hot(big_digit), build_list), resources):
-            build_list[big_digit] += 1
-    yield build_list
-    # count down
-    while any(build_list != np.zeros(4, int)):
-        for borrow_digit in range(4):
-            if build_list[borrow_digit] > 0:
-                build_list[borrow_digit] -= 1
-                break
-        for j in reversed(range(borrow_digit)):
-            while build_within_budget(blueprint, one_hot(j) + build_list, resources):
-                build_list[j] += 1
-        yield tuple(build_list)
-
-
-def benchmark_blueprint(blueprint):
-    # how many geodes can we extract with these resources?
-    glob_best = [0]
-
-    @cache
-    def dp(robots=(1, 0, 0, 0), resources=np.zeros(4, int), remaining_time=24):
-        # debug_print_recursive(f"{robots=} {resources=} {remaining_time=}")
-        if glob_best[0] == 8:
-            raise OverflowError()
-        if remaining_time == 0:
-            tmp = resources[-1]
-            if tmp > glob_best[0]:
-                glob_best[0] = tmp
-                debug_print(f"{resources=} {robots=} {remaining_time=}")
-            return tmp
-
-        best = 0
-        for build in build_list_iterator(blueprint, resources):
-            remaining_resources = resources - blueprint.dot(build)
-            assert not np.any(remaining_resources < 0)
-            new_bots = np.add(robots, build)
-            new_resources = np.add(remaining_resources, robots)
-            candidate = dp(tuple(new_bots), tuple(new_resources), remaining_time - 1)
-            if candidate > best:
-                best = candidate
-        return best
-
-    return dp()
-
-
-def parse():
+def parse(lines=lines):
     blueprints = dict()
     for line in lines:
         int_list = extract_ints(line)
         bp_number, ore_ore, clay_ore, obsidian_ore, obsidian_clay, geode_ore, geode_obsidian = map(int, int_list)
         # ore, clay, obs
-        blueprints[bp_number] = np.array([
+        blueprints[bp_number] = [
             [ore_ore, 0, 0, 0],
             [clay_ore, 0, 0, 0],
             [obsidian_ore, obsidian_clay, 0, 0],
-            [geode_ore, 0, geode_obsidian, 0]]).T  # whoops
+            [geode_ore, 0, geode_obsidian, 0]]
     return blueprints
 
 
-def test():
-    assert len(list(build_list_iterator(np.identity(4, int), np.array([5, 5, 5, 5])))) == 6 ** 4
+def vadd(a: tuple[int], b: tuple[int]):
+    return tuple([aa + bb for aa, bb in zip(a, b)])
+
+
+def vlte(a, b):
+    return all([aa <= bb for aa, bb in zip(a, b)])
+
+
+def vsub(a, b):
+    return tuple([aa - bb for aa, bb in zip(a, b)])
+
+
+def vmin(a, b):
+    return tuple([min(aa, bb) for aa, bb in zip(a, b)])
+
+
+def benchmark_blueprint(blueprint: list[list[int, ...], ...]):
+    max_of_each_robot = list(map(max, zip(*blueprint)))
+    max_of_each_robot[-1] = inf
+    max_of_each_robot = tuple(max_of_each_robot)
+
+    @cache
+    def dfs(robots=(1, 0, 0, 0), resources=(0, 0, 0, 0), time_left=24):
+        if time_left == 0:
+            return resources[-1]
+        best = 0
+        options_explored = 0
+        for i in range(4):
+            # don't build what you can't afford
+            if not vlte(blueprint[i], resources):
+                continue
+            # don't produce more than you can consume
+            if robots[i] == max_of_each_robot[i]:
+                continue
+            next_robots = list(robots)
+            next_robots[i] += 1
+            next_robots = tuple(next_robots)
+
+            max_useful_resources = tuple(x * time_left for x in vsub(max_of_each_robot, robots))
+            remaining_resources = vsub(resources, blueprint[i])
+            normalized_resources = vmin(remaining_resources, max_useful_resources)
+            expanded_resources = vadd(robots, normalized_resources)
+
+            candidate = dfs(next_robots, expanded_resources, time_left - 1)
+            options_explored += 1
+            if candidate > best:
+                best = candidate
+
+        if options_explored < 4:
+            max_useful_resources = tuple(x * time_left for x in vsub(max_of_each_robot, robots))
+            # remaining_resources = vsub(resources, blueprint[i])
+            remaining_resources = resources
+            normalized_resources = vmin(remaining_resources, max_useful_resources)
+            expanded_resources = vadd(robots, normalized_resources)
+            candidate = dfs(robots, expanded_resources, time_left - 1)
+            if candidate > best:
+                best = candidate
+        return best
+
+    return dfs()
 
 
 def part1():
     blueprints = parse()
-    try:
-        return max([bp_number * benchmark_blueprint(blueprint) for bp_number, blueprint in blueprints.items()])
-    except OverflowError:
-        pass
+
+    def it():
+        for bp_number, blueprint in tqdm(blueprints.items()):
+            geodes = benchmark_blueprint(blueprint)
+            score = bp_number * geodes
+            debug_print(f"{bp_number=}, {geodes=} {score=}")
+            yield score
+
+    return sum(it())
+
+
+def benchmark_blueprint2(blueprint: list[list[int, ...], ...]):
+    max_of_each_robot = list(map(max, zip(*blueprint)))
+    max_of_each_robot[-1] = inf
+    max_of_each_robot = tuple(max_of_each_robot)
+
+    @cache
+    def dfs(robots=(1, 0, 0, 0), resources=(0, 0, 0, 0), time_left=32):
+        if time_left == 0:
+            return resources[-1]
+        best = 0
+        options_explored = 0
+        for i in range(4):
+            # don't build what you can't afford
+            if not vlte(blueprint[i], resources):
+                continue
+            # don't produce more than you can consume
+            if robots[i] == max_of_each_robot[i]:
+                continue
+            next_robots = list(robots)
+            next_robots[i] += 1
+            next_robots = tuple(next_robots)
+
+            max_useful_resources = tuple(x * time_left for x in vsub(max_of_each_robot, robots))
+            remaining_resources = vsub(resources, blueprint[i])
+            normalized_resources = vmin(remaining_resources, max_useful_resources)
+            expanded_resources = vadd(robots, normalized_resources)
+
+            candidate = dfs(next_robots, expanded_resources, time_left - 1)
+            options_explored += 1
+            if candidate > best:
+                best = candidate
+
+        if options_explored < 4:
+            max_useful_resources = tuple(x * time_left for x in vsub(max_of_each_robot, robots))
+            # remaining_resources = vsub(resources, blueprint[i])
+            remaining_resources = resources
+            normalized_resources = vmin(remaining_resources, max_useful_resources)
+            expanded_resources = vadd(robots, normalized_resources)
+            candidate = dfs(robots, expanded_resources, time_left - 1)
+            if candidate > best:
+                best = candidate
+        return best
+
+    return dfs()
 
 
 def part2():
-    pass
+    blueprints = parse()
+
+    def it():
+        for bp_number, blueprint in tqdm(list(blueprints.items())[:3]):
+            geodes = benchmark_blueprint2(blueprint)
+            debug_print(f"{bp_number=}, {geodes=}")
+            yield geodes
+    return reduce(operator.mul, it())
 
 
 if __name__ == "__main__":
-    test()
-    benchmark(part1)
-    # benchmark(part2)
+    # benchmark(part1)
+    benchmark(part2)
