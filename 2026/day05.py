@@ -1,6 +1,5 @@
-from utils import benchmark, test
+from utils import benchmark
 from utils.advent import get_input
-from utils.itertools2 import degenerate
 
 # [*7] [*9] [bksp] [0->9] [/3] [1->9] [oct] [3] [5]
 
@@ -17,12 +16,6 @@ buttons = [
     lambda x: x * 10 + 5,
 ]
 
-
-@degenerate
-def parse(raw: str):
-    return buttons
-
-
 def part1(raw: str):
     seen = set()
     for op1 in buttons:
@@ -37,14 +30,15 @@ def part2(raw: str):
     seen = set()
     while q:
         k = q.pop()
-        if k not in seen:
-            seen.add(k)
-            for op in buttons:
-                k2 = op(k)
-                if k2 > 9999:
-                    continue
-                if k2 not in seen:
-                    q.append(k2)
+        if k in seen:
+            continue
+        seen.add(k)
+        for op in buttons:
+            k2 = op(k)
+            if k2 > 9999:
+                continue
+            if k2 not in seen:
+                q.append(k2)
     return sum(seen)
 
 def main():

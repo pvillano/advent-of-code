@@ -1,5 +1,3 @@
-import re
-from itertools import groupby
 from utils import benchmark, test
 from utils.advent import get_input
 from utils.itertools2 import degenerate
