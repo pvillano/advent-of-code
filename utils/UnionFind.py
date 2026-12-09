@@ -11,6 +11,7 @@ class UnionFind[T: Hashable]:
     __pointers: list[int]
     __ranks: list[int]
     __sizes: list[int]
+    setCount: int
 
     def __init__(self, items: list[T]):
         """

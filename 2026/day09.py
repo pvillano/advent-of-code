@@ -7,8 +7,11 @@ from utils.itertools2 import degenerate
 from utils.grids import NESW_RC
 from utils.printing import debug_print_grid
 
+SimpleCell = tuple[int, int, int, int] | tuple[None, None, None, None]
+Cell = tuple[int|None,int|None,int|None,int|None,]
+
 traces = {
-    '.': None,
+    '.': (None, None, None,None),
     "#": (0, 0, 0, 0),
 
     "-": (0, 1, 0, 1),
@@ -35,7 +38,7 @@ costs = {
 }
 
 
-def unparse(atlas: list[list[None | tuple[int, int, int, int]]]):
+def unparse(atlas: list[list[SimpleCell]]):
     return [[untrace[x] for x in row] for row in atlas]
 
 
@@ -44,7 +47,7 @@ def parse(raw: str):
     return [[traces[ch] for ch in line] for line in raw.splitlines()]
 
 
-def fill_map(atlas: list[list[None | tuple[int, int, int, int]]]):
+def fill_map(atlas: list[list[SimpleCell]]):
     height = len(atlas)
     width = len(atlas[0])
 
@@ -52,7 +55,7 @@ def fill_map(atlas: list[list[None | tuple[int, int, int, int]]]):
     # initial seeding
     for r in range(height):
         for c in range(width):
-            if atlas[r][c] is None:
+            if atlas[r][c] == traces['.']:
                 q.appendleft((r, c))
 
     while q:
@@ -67,7 +70,7 @@ def fill_map(atlas: list[list[None | tuple[int, int, int, int]]]):
                 continue
             # unknown
             neighbor = atlas[r2][c2]
-            if neighbor is None:
+            if neighbor == traces['.']:
                 continue
             # known
             wip[i] = neighbor[(i + 2) % 4]
@@ -92,7 +95,7 @@ def fill_map(atlas: list[list[None | tuple[int, int, int, int]]]):
             r2, c2 = r + dr, c + dc
             if r2 not in range(height) or c2 not in range(width):
                 continue
-            if atlas[r2][c2] is None:
+            if atlas[r2][c2] == traces['.']:
                 q.appendleft((r2, c2))
 
 
