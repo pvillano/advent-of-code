@@ -16,8 +16,8 @@ dependencies = [
     "z3-solver",
     "graphviz",
     "lxml",
-    "scipy>=1.16.3",
-    "scipy-stubs~=1.16.3",
+    "scipy>=1.18",
+    "scipy-stubs>=1.18",
 ]
 
 [dependency-groups]
