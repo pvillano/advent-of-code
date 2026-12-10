@@ -1,3 +1,4 @@
+from collections.abc import Collection, Iterable
 from typing import Hashable
 
 
@@ -13,17 +14,17 @@ class UnionFind[T: Hashable]:
     __sizes: list[int]
     setCount: int
 
-    def __init__(self, items: list[T]):
+    def __init__(self, items: Iterable[T] = None):
         """
 
         :param items: a list of immutable items to be used as keys
         """
-        self.__toOriginal = list(items)
-        self.__toIndex = {item: i for i, item in enumerate(items)}
-        self.__pointers = list(range(len(items)))
-        self.setCount = len(items)
-        self.__ranks = [0] * len(items)
-        self.__sizes = [1] * len(items)
+        self.__toOriginal = list(items or [])
+        self.__toIndex = {item: i for i, item in enumerate(self.__toOriginal)}
+        self.__pointers = list(range(len(self.__toOriginal)))
+        self.setCount = len(self.__toOriginal)
+        self.__ranks = [0] * len(self.__toOriginal)
+        self.__sizes = [1] * len(self.__toOriginal)
 
     def add(self, item: T) -> bool:
         """
@@ -87,3 +88,5 @@ class UnionFind[T: Hashable]:
 
     def __iter__(self):
         pass
+
+__all__ = ["UnionFind"]

@@ -1,11 +1,10 @@
 from collections import deque, Counter
-from itertools import count
+from collections.abc import Collection
 
-from utils import benchmark, test
+from utils import benchmark, test, UnionFind
 from utils.advent import get_input
 from utils.itertools2 import degenerate
 from utils.grids import NESW_RC
-from utils.printing import debug_print_grid
 
 SimpleCell = tuple[int, int, int, int] | tuple[None, None, None, None]
 Cell = tuple[int|None,int|None,int|None,int|None,]
@@ -38,8 +37,8 @@ costs = {
 }
 
 
-def unparse(atlas: list[list[SimpleCell]]):
-    return [[untrace[x] for x in row] for row in atlas]
+def unparse(atlas: list[list[Cell]]):
+    return [[untrace.get(tuple(x), "?") for x in row] for row in atlas]
 
 
 @degenerate
@@ -118,10 +117,109 @@ def part1(raw: str):
     # debug_print_grid(unparse(atlas))
     return calc_cost(unparse(atlas))
 
+def incomplete(cell: Collection[int|None]):
+    return any(ch is None for ch in cell)
+
+def fill_map2(_atlas: list[list[Cell]]):
+    atlas = [[list(cell) for cell in row] for row in _atlas]
+    height = len(atlas)
+    width = len(atlas[0])
+    q: deque[tuple[int, int]] = deque()
+
+    union_find: UnionFind[tuple[int, int]] = UnionFind()
+
+    # seed queue and union-find
+    for r in range(height):
+        for c in range(width):
+            if incomplete(atlas[r][c]):
+                q.appendleft((r, c))
+            if _atlas[r][c] != traces['#']:
+                union_find.add((r,c))
+
+    # initial dual normalization and unioning
+    # each cell PULLS from neighbors and border
+    for r in range(height):
+        for c in range(width):
+            cell = atlas[r][c]
+            for i in range(4):
+                if cell[i] is not None:
+                    continue
+                dr, dc = NESW_RC[i]
+                r2, c2 = r + dr, c + dc
+                # border
+                if r2 not in range(height) or c2 not in range(width):
+                    cell[i] = 0
+                    continue
+                neighbor = atlas[r2][c2]
+                if neighbor[(i + 2) % 4] is not None:
+                    cell[i] = neighbor[(i + 2) % 4]
+                    if cell[i] == 1:
+                        union_find.union((r,c),(r2,c2))
+
+    while q:
+        r, c = q.pop()
+        cell = atlas[r][c]
+
+        # find additional walls to close
+        for i in range(4):
+            if cell[i] is not None:
+                continue
+            # (border walls are already closed)
+            dr, dc = NESW_RC[i]
+            r2, c2 = r + dr, c + dc
+
+            neighbor = atlas[r2][c2]
+
+            # always in sync
+            assert neighbor[(i + 2) % 4] is None
+
+            if union_find.related((r,c), (r2, c2)):
+                cell[i] = 0
+                neighbor[(i + 2) % 4] = 0
+                q.appendleft((r2, c2))
+
+        # filling out
+        cnt = Counter(cell)
+        if cnt[0] == 2: # enough 0s, fill out 1s
+            for i in range(4):
+                if cell[i] is not None:
+                    continue
+
+                dr, dc = NESW_RC[i]
+                r2, c2 = r + dr, c + dc
+                # might fire for last two cells...
+                assert not union_find.related((r,c),(r2,c2))
+                cell[i] = 1
+                atlas[r2][c2][(i + 2) % 4] = 1
+                union_find.union((r,c),(r2,c2))
+                # enqueue modified cells
+                q.appendleft((r2, c2))
+        elif cnt[1] == 2: # enough 1s, fill out 0s
+            # occurs because of adjacent cell getting 1s
+            for i in range(4):
+                if cell[i] is not None:
+                    continue
+                dr, dc = NESW_RC[i]
+                r2, c2 = r + dr, c + dc
+                cell[i] = 0
+                atlas[r2][c2][(i + 2) % 4] = 0
+                # enqueue modified cells
+                q.appendleft((r2, c2))
+    return atlas
+
+def part2a(raw: str):
+    atlas: list[list[Cell]] = parse(raw)
+    new_atlas = fill_map2(atlas)
+    return "\n".join( "".join(line) for line in unparse(new_atlas))
+
 
 def part2(raw: str):
-    parse(raw)
-
+    atlas: list[list[Cell]] = parse(raw)
+    new_atlas = fill_map2(atlas)
+    unparsed = unparse(new_atlas)
+    print('\n'.join(''.join(line) for line in unparsed))
+    # you're going to make me do search???
+    return calc_cost(unparse(new_atlas))
 
 test0 = """...
 .#.
@@ -147,10 +245,14 @@ L..7..
 F.....
 L-J#LJ"""
 
-expected1 = 290521
+expected1b = """F-7#F7
+L7|FJ|
+FJLJFJ
+L7F7L7
+FJ|L7|
+L-J#LJ"""
 
-test2 = test1
-expected2 = None
+expected1 = 290521
 
 test2 = """..........
 .|.F..|...
@@ -176,21 +278,51 @@ F..JF-.F7|
 ||||..---7
 LJLJL----J"""
 
+test20 = test1
+
+expected20a = """F-7#F7
+L7|FJ|
+FJLJFJ
+L7F7L7
+FJ|L7|
+L-J#LJ"""
+
+expected20 = 662985
+
+test21 = test2
+
+expected21a = """F7F-7F7F-7
+|||FJ||L7|
+||||FJL-J|
+|LJLJF---J
+L--7#L---7
+F--JF-7F7|
+|F7#L7||||
+|||F7|LJLJ
+|||||L---7
+LJLJL----J"""
+
+expected21 = 2663193
+
 
 def main():
     raw = get_input(__file__)
 
-    test(part1a, test0, expected0a)
-    test(part1a, test1, expected1a)
-    test(part1a, test2, expected2a)
+    # test(part1a, test0, expected0a)
+    # test(part1a, test1, expected1a)
+    # test(part1a, test2, expected2a)
+    #
+    # test(part1, test0, expected0)
+    # test(part1, test1, expected1)
+    # test(part1, test2, expected2)
+    # benchmark(part1, raw)
 
-    test(part1, test0, expected0)
-    test(part1, test1, expected1)
-    test(part1, test2, expected2)
-    benchmark(part1, raw)
+    test(part2a, test20, expected20a)
+    test(part2a, test21, expected21a)
 
-    # test(part2, test2, expected2)
-    # benchmark(part2, raw)
+    test(part2, test20, expected20)
+    test(part2, test21, expected21)
+    benchmark(part2, raw)
 
 
 if __name__ == "__main__":
