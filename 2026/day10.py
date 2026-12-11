@@ -1,3 +1,5 @@
+from collections import namedtuple
+from heapq import heappop, heappush_max, heappop_max, heappush
 from itertools import count
 
 from utils import benchmark, test
@@ -55,48 +57,53 @@ def part1(raw: str):
         tot *= flood_region(region)[0]
     return tot
 
+# LOWER IS BETTER, LOSS IS NEGATIVE
+PlayerState = namedtuple("PlayerState", "loss steps position")
 
 def storm_region(region: list[str]):
-    _, distances = flood_region(region)
+    _, og_distances = flood_region(region)
     starter_list: list[tuple[int, int]] = []
     solved_list = []
     for row_idx, row in enumerate(region):
         for col_idx, ch in enumerate(row):
-            if ch == '@':
+            if ch == 'S': # we use the end as the start
                 starter_list.append((row_idx, col_idx))
-            elif ch == 'S':
+            elif ch == '@':
                 solved_list.append((row_idx, col_idx))
     solved_tuple = tuple(solved_list)
-    generation  = [tuple(starter_list)]
     distances = dict()
 
-    for i in count():
-        next_generation = []
-        for rc_tuple in generation:
-            if rc_tuple in distances:
+    heap = [PlayerState(0, 0, tuple(starter_list))]
+    max_steps = 2**15
+    while heap:
+        _, steps, rc_tuple = heappop(heap)
+        if steps >= max_steps:
+            continue # can't be part of shortest path
+        if rc_tuple in distances and distances[rc_tuple] <= steps:
+            continue # already part of shortest path
+        if rc_tuple == solved_tuple and steps < max_steps:
+            yield steps # maybe shortest path
+            max_steps = steps
+            distances[rc_tuple] = steps
+            continue
+        distances[rc_tuple] = steps
+        any_moved = False
+        for dr, dc in SEWN_RC:
+            new_pos = []
+            for r,c in rc_tuple:
+                r2, c2 = r + dr, c + dc
+                if region[r2][c2] != '#':
+                    new_pos.append((r2,c2))
+                    any_moved = True
+                else:
+                    new_pos.append((r,c))
+            if not any_moved:
                 continue
-            if rc_tuple == solved_tuple:
-                return i
-            distances[rc_tuple] = i
-            any_moved = False
-            for dr, dc in SEWN_RC:
-                new_pos = []
-                for r,c in rc_tuple:
-                    r2, c2 = r + dr, c + dc
-                    if region[r2][c2] != '#':
-                        new_pos.append((r2,c2))
-                        any_moved = True
-                    else:
-                        new_pos.append((r,c))
-                if not any_moved:
-                    continue
-                new_tuple = tuple(new_pos)
-                if new_tuple in distances:
-                    continue
-                next_generation.append(new_tuple)
-        assert len(next_generation) != 0
-        generation = next_generation
-    assert False
+            new_tuple = tuple(new_pos)
+            if new_tuple in distances:
+                continue
+            score = sum(og_distances[rc] for rc in new_tuple)
+            heappush(heap, PlayerState(score, steps + 1, new_tuple))
 
 
 def part2(raw: str):
@@ -108,7 +115,10 @@ def part2(raw: str):
     tot = 1
     for idx, region in enumerate(region_list):
         print("working on region", idx)
-        tot *= storm_region(region)
+        for steps in storm_region(region):
+            print(steps, end=", ")
+            print()
+
     return tot
 
 
