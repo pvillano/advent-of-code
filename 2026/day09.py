@@ -1,13 +1,18 @@
 from collections import deque, Counter
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
+from typing import cast
 
 from utils import benchmark, test, UnionFind
 from utils.advent import get_input
 from utils.itertools2 import degenerate
 from utils.grids import NESW_RC
+from utils.printing import debug_print
 
 SimpleCell = tuple[int, int, int, int] | tuple[None, None, None, None]
-Cell = tuple[int|None,int|None,int|None,int|None,]
+FrozenCell = tuple[int | None, int | None, int | None, int | None,]
+LiveCell = list[int | None]
+FrozenAtlas = tuple[tuple[FrozenCell]]
+UncertainAtlas = list[list[list[int | None]]]
 
 traces = {
     '.': (None, None, None,None),
@@ -37,8 +42,9 @@ costs = {
 }
 
 
-def unparse(atlas: list[list[Cell]]):
-    return [[untrace.get(tuple(x), "?") for x in row] for row in atlas]
+def unparse(atlas: Sequence[Sequence[FrozenCell | LiveCell]]):
+    # The type error is kind of wrong because we're getting with a default
+    return [[untrace.get(cast(SimpleCell, tuple(x)), "?") for x in row] for row in atlas]
 
 
 @degenerate
@@ -75,13 +81,14 @@ def fill_map(atlas: list[list[SimpleCell]]):
             wip[i] = neighbor[(i + 2) % 4]
         # filling out
         cnt = Counter(wip)
+        new: SimpleCell
         if cnt[0] == 2:
-            new = tuple(i if i is not None else 1 for i in wip)
+            new = cast(SimpleCell, tuple(i if i is not None else 1 for i in wip))
             ass = Counter(new)
             assert ass[0] == 2
             assert ass[1] == 2
         elif cnt[1] == 2:
-            new = tuple(i if i is not None else 0 for i in wip)
+            new = cast(SimpleCell, tuple(i if i is not None else 0 for i in wip))
             ass = Counter(new)
             assert ass[0] == 2
             assert ass[1] == 2
@@ -120,7 +127,8 @@ def part1(raw: str):
 def incomplete(cell: Collection[int|None]):
     return any(ch is None for ch in cell)
 
-def fill_map2(_atlas: list[list[Cell]]):
+
+def fill_map2(_atlas: list[list[FrozenCell]]) -> UncertainAtlas:
     atlas = [[list(cell) for cell in row] for row in _atlas]
     height = len(atlas)
     width = len(atlas[0])
@@ -160,19 +168,21 @@ def fill_map2(_atlas: list[list[Cell]]):
         r, c = q.pop()
         cell = atlas[r][c]
 
-        # find additional walls to close
+        # close walls between cells that cannot join
         for i in range(4):
             if cell[i] is not None:
                 continue
-            # (border walls are already closed)
             dr, dc = NESW_RC[i]
             r2, c2 = r + dr, c + dc
+
+            # (border walls are already closed)
 
             neighbor = atlas[r2][c2]
 
             # always in sync
             assert neighbor[(i + 2) % 4] is None
 
+            # no early loop terminations
             if union_find.related((r,c), (r2, c2)):
                 cell[i] = 0
                 neighbor[(i + 2) % 4] = 0
@@ -205,21 +215,83 @@ def fill_map2(_atlas: list[list[Cell]]):
                 atlas[r2][c2][(i + 2) % 4] = 0
                 # enqueue modified cells
                 q.appendleft((r2, c2))
+
+    debug_print(f"{union_find.setCount=}")
     return atlas
 
+
 def part2a(raw: str):
-    atlas: list[list[Cell]] = parse(raw)
+    atlas: list[list[FrozenCell]] = parse(raw)
     new_atlas = fill_map2(atlas)
     return "\n".join( "".join(line) for line in unparse(new_atlas))
 
 
+class Overlay:
+    """
+    Expected to be strictly more specific than the base atlas and union-find,
+    which must not be updated for the lifetime of this object
+    """
+    __base_atlas: UncertainAtlas
+    __overlay_atlas: dict[tuple[int, int], list[int | None]]
+    __base_union_find: UnionFind[tuple[int, int]]
+    __overlay_union_find: UnionFind[tuple[int, int]]
+
+    def __init__(self, atlas: UncertainAtlas, union_find: UnionFind[tuple[int, int]]):
+        self.__base_atlas = atlas
+        self.__overlay_atlas = dict()
+        self.__base_union_find = union_find
+        self.__overlay_union_find = UnionFind()
+
+    def get(self, r: int, c: int) -> tuple[int | None]:
+        rc = (r, c)
+        if rc in self.__overlay_atlas:
+            return tuple(self.__overlay_atlas[rc])
+        return tuple(self.__base_atlas[r][c])
+
+    def set(self, r: int, c: int, i: int, v: int | None):
+        self.__overlay_atlas[(r, c)][i] = v
+
+    def union(self, rc0, rc1):
+        if self.__base_union_find.related(rc0, rc1):
+            return
+        self.__overlay_union_find.add(rc0)
+        self.__overlay_union_find.add(rc1)
+        self.__overlay_union_find.union(rc0, rc1)
+
+    def related(self, rc0, rc1):
+        return self.__base_union_find.related(
+            self.__overlay_union_find.find(rc0),
+            self.__overlay_union_find.find(rc1),
+        )
+
+    def apply(self) -> tuple[UncertainAtlas, UnionFind[tuple[int, int]]]:
+        for subset in self.__overlay_union_find.to_sets():
+            if len(subset) < 2:
+                continue
+            an_item = next(iter(subset))
+            for item in subset:
+                self.__base_union_find.union(an_item, item)
+        self.__overlay_union_find = UnionFind()
+
+        for (r, c), v in self.__overlay_atlas.items():
+            for i in range(4):
+                if v[i] is not None:
+                    self.__base_atlas[r][c][i] = v[i]
+        self.__overlay_atlas = dict()
+
+        return self.__base_atlas, self.__base_union_find
+
+
 def part2(raw: str):
-    atlas: list[list[Cell]] = parse(raw)
+    atlas: list[list[FrozenCell]] = parse(raw)
     new_atlas = fill_map2(atlas)
     unparsed = unparse(new_atlas)
-    print('\n'.join(''.join(line) for line in unparsed))
-    # you're going to make me do search???
+    debug_print('\n'.join(''.join(line) for line in unparsed))  # you're going to make me do search???
+
+    # TODO: use Overlays to recursively eliminate possibilities
+
     return calc_cost(unparse(new_atlas))
+
 
 test0 = """...
 .#.

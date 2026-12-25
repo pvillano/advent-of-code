@@ -1,4 +1,5 @@
-from collections.abc import Collection, Iterable
+from collections import defaultdict
+from collections.abc import Iterable
 from typing import Hashable
 
 
@@ -14,7 +15,7 @@ class UnionFind[T: Hashable]:
     __sizes: list[int]
     setCount: int
 
-    def __init__(self, items: Iterable[T] = None):
+    def __init__(self, items: Iterable[T]|None = None):
         """
 
         :param items: a list of immutable items to be used as keys
@@ -45,6 +46,13 @@ class UnionFind[T: Hashable]:
 
 
     def __find(self, x: int) -> int:
+        """
+        Find the id of the representative of x's set.
+        Externally pure, but not internally.
+        Can change the parent of nodes, but never the representative.
+        :param x:
+        :return:
+        """
         while self.__pointers[x] != x:
             next_x = self.__pointers[x]
             # x is adopted by their grandparent
@@ -56,7 +64,15 @@ class UnionFind[T: Hashable]:
             x = next_x
         return x
 
-    def union(self, x_original: T, y_original: T) -> None:
+    def find(self, x: T) -> T:
+        """
+
+        :param x:
+        :return:
+        """
+        return self.__toOriginal[self.__find(self.__toIndex[x])]
+
+    def union(self, x_original: T, y_original: T):
         """
         Puts two elements into the same set.
         """
@@ -79,14 +95,18 @@ class UnionFind[T: Hashable]:
             self.__ranks[x] += 1
         return
 
-    def related(self, x_original: T, y_original: T) -> bool:
+    def related(self, x: T, y: T) -> bool:
         """
         returns true if two elements are in the same set
         """
-        return self.__find(self.__toIndex[x_original]) == self.__find(self.__toIndex[y_original])
+        return self.__find(self.__toIndex[x]) == self.__find(self.__toIndex[y])
 
+    def to_sets(self) -> list[set[T]]:
+        setlist: defaultdict[int, list[T]] = defaultdict(list)
+        for idx, item in self.__toOriginal:
+            key = self.__find(idx)
+            setlist[key].append(item)
+        return [set(l) for l in setlist.values()]
 
-    def __iter__(self):
-        pass
 
 __all__ = ["UnionFind"]
