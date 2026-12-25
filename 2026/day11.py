@@ -1,3 +1,5 @@
+from typing import Callable
+
 from tqdm import tqdm
 
 from utils import benchmark, test
@@ -34,21 +36,21 @@ def part1(raw: str):
 
 
 
-def uneval(acc: int, assignment: str):
+def uneval_factory(assignment: str) -> Callable[[int], int]:
     _, _, oper0, symb, oper1 = assignment.split()
     match (oper0, symb, oper1):
         case "acc", "+", strop: # y = x + c => x = y - c
             c = int(strop)
-            return acc - c
+            return lambda acc: acc - c
         case strop, "+", "acc": # y = c + x => x = y - c
             c = int(strop)
-            return acc - c
+            return lambda acc: acc - c
         case "acc", "-", strop: # y = x - c => x = y + c
             c = int(strop)
-            return acc + c
+            return lambda acc: acc + c
         case strop, "-", "acc": # y = c - x => x = c - y
             c = int(strop)
-            return c - acc
+            return lambda acc: c - acc
         case ohno:
             raise Exception(f"Unexpected uneval input: {ohno}")
 
@@ -56,26 +58,31 @@ def part2(raw: str):
     acc = {2026}
     for line in otqdm(list(reversed(raw.splitlines()))):
         next_acc = set()
-        for target in acc:
-            if "if" in line:
-                assignment, condition = line.split(" if acc ")
-                comp, num = condition[0], int(condition[2:])
-                unevaled = uneval(target, assignment)
-                # # if the target does not meet the condition, it was passed through
-                # # if the reversed does meet the condition it was modified through
-                if comp == "<":
+        uneval = uneval_factory(line.split(" if acc ")[0])
+        if "if" in line:
+            assignment, condition = line.split(" if acc ")
+            comp, num = condition[0], int(condition[2:])
+
+            if comp == "<":
+                for target in acc:
+                    unevaled = uneval(target)
                     target_met = target < num
                     unevaled_met = unevaled < num
-                else:
-                    assert comp == ">"
+                    if not target_met:
+                        next_acc.add(target)
+                    if unevaled_met:
+                        next_acc.add(unevaled)
+            else:
+                for target in acc:
+                    unevaled = uneval(target)
                     target_met = target > num
                     unevaled_met = unevaled > num
-                if not target_met:
-                    next_acc.add(target)
-                if unevaled_met:
-                    next_acc.add(unevaled)
-            else:
-                next_acc.add(uneval(target, line))
+                    if not target_met:
+                        next_acc.add(target)
+                    if unevaled_met:
+                        next_acc.add(unevaled)
+        else:
+            next_acc = {uneval(x) for x in acc}
         acc = next_acc
         debug_print(len(acc))
 
