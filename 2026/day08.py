@@ -1,6 +1,4 @@
-from collections import namedtuple
 from functools import cache
-from itertools import count
 from math import ceil, sqrt
 
 from utils import benchmark, test
@@ -72,21 +70,23 @@ s = needed - have
 """
 @cache
 def get_idx(seed_len: int, idx: int, gen: int):
-    if idx < seed_len:
-        debug_print(f"{idx=} < {seed_len=}, so return idx\n")
-        return idx
-    prev_gen_len = seed_len + ((gen - 1) * gen)//2
-    if idx < prev_gen_len:
-        debug_print(f"{idx=} < {prev_gen_len=}, so recurse with get_idx(seed_len, idx, gen-1)\n")
-        return get_idx(seed_len, idx, gen-1)
-    cur_gen_len = seed_len + (gen * (gen+1))//2
-    from_end = cur_gen_len - idx - 1
-    next_idx = from_end + gen - 1
-    debug_print(f"{gen=}, {cur_gen_len=}, and {idx=} which is at index {from_end} from the end")
-    debug_print(f"those chars at the end of {gen=} were pulled from {gen-1} to {gen - 1 + gen}")
-    debug_print(f"therefore {next_idx=}\n")
-    assert next_idx < prev_gen_len
-    return get_idx(seed_len, next_idx, gen)
+    while True:
+        if idx < seed_len:
+            debug_print(f"{idx=} < {seed_len=}, so return idx\n")
+            return idx
+        prev_gen_len = seed_len + ((gen - 1) * gen)//2
+        if idx < prev_gen_len:
+            # debug_print(f"{idx=} < {prev_gen_len=}, so recurse with get_idx(seed_len, idx, gen-1)\n")
+            gen -= 1
+            continue
+        cur_gen_len = seed_len + (gen * (gen+1))//2
+        from_end = cur_gen_len - idx - 1
+        next_idx = from_end + gen - 1
+        # debug_print(f"{gen=}, {cur_gen_len=}, and {idx=} which is at index {from_end} from the end")
+        # debug_print(f"those chars at the end of {gen=} were pulled from {gen-1} to {gen - 1 + gen}")
+        # debug_print(f"therefore {next_idx=}\n")
+        assert next_idx < prev_gen_len
+        idx = next_idx
 
 
 def part2(raw: str):
@@ -120,8 +120,8 @@ def main():
     test(part1, test1, expected1)
     benchmark(part1, raw)
 
-    # test(part2, test2, expected2)
-    # benchmark(part2, raw)
+    test(part2, test2, expected2)
+    benchmark(part2, raw)
 
 
 if __name__ == "__main__":
