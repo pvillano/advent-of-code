@@ -1,3 +1,4 @@
+from collections import namedtuple
 from itertools import count
 from math import sqrt
 
@@ -27,11 +28,40 @@ def part1(raw: str):
         if len(work) > start + length:
             return "".join(work[start - 1: start + length - 1])
 
+"""
+12 1 21 121 2112 21211
 
+123 1 32 313 2313
+
+1234
+1234 1
+1234 1 32
+1234 1 32 143
+1234 1 32 143 2314
+1234 1 32 143 2314 41231
+
+zzzz a bb ccc dddd eeeee
+"""
+
+# how to get the char at index s
+
+tofrom = namedtuple("tofrom", "at_from at_stop from_start from_stop")
+
+def make_ranges(seed_length: int, endl: int):
+    ranges = []
+    start = seed_length
+    for i in count(1):
+        ranges.append(tofrom(start, start + i, i - 1, i + i - 1))
+        start += i
+        if start > endl:
+            return ranges
 
 def part2(raw: str):
     seed, start, length = parse(raw)
     start += 100_000_000_000_000
+    idx_list = make_ranges(len(seed), len(seed) + start + length)
+    pass
+
 
 
 test1 = """Seed: abcde
