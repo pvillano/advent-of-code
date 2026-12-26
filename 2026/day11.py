@@ -86,7 +86,7 @@ def part2bottom_up_symbolic(raw: str):
     """
     parsed = forward_parse(raw)
     manual_cache: dict[tuple[int,int | None,int | None], int] = dict()
-    def recurse(instr: int, in_start: int | None, in_stop_incl: int | None):
+    def recurse(instr: int, in_start: int | None, in_stop_incl: int | None) -> int:
         if instr == len(parsed):
             gt_left = in_start is None or 2026 >= in_start
             lt_right = in_stop_incl is None or 2026 <= in_stop_incl
@@ -94,6 +94,7 @@ def part2bottom_up_symbolic(raw: str):
                 return 1
             return 0
         line = parsed[instr]
+        params = (instr, in_start, in_stop_incl)
         if (line.cond is None
                 or (line.cond.op == '<' and (in_stop_incl is not None and in_stop_incl < line.cond.val))
                 or (line.cond.op == '>' and (in_start is not None and in_start > line.cond.val))):
@@ -104,8 +105,9 @@ def part2bottom_up_symbolic(raw: str):
             out_stop_incl = line.apply(in_stop_incl) if in_stop_incl is not None else None
             if line.flips:
                 out_start, out_stop_incl = out_stop_incl, out_start
-            return recurse(instr + 1, out_start, out_stop_incl)
-        params = (instr, in_start, in_stop_incl)
+            cache_val = recurse(instr + 1, out_start, out_stop_incl)
+            manual_cache[params] = cache_val
+            return cache_val
         if params in manual_cache:
             return manual_cache[params]
 
@@ -114,9 +116,23 @@ def part2bottom_up_symbolic(raw: str):
 
 
         if line.cond.op == "<":
-            pairs = line.apply_pair(in_start, line.cond.val - 1)
+            pairs = line.apply_pair(in_start, line.cond.val - 1), (line.cond.val, in_stop_incl)
+        else:
+            pairs = (in_start, line.cond.val), line.apply_pair(line.cond.val + 1, in_stop_incl)
 
-        raise NotImplementedError
+        match pairs[0][0], pairs[1][0]:
+            case None, None: pass
+            case None, _: pass
+            case _, None:
+                pairs = (pairs[1], pairs[0])
+            case a, b:
+                if b < a:
+                    pairs = (pairs[1], pairs[0])
+
+
+        cache_val = recurse(instr + 1, *pairs[0]) + recurse(instr + 1, *pairs[1])
+        manual_cache[params] = cache_val
+        return cache_val
 
         # the actual hard part lol
 
