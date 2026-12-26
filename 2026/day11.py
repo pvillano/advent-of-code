@@ -3,7 +3,7 @@ from typing import Callable
 from tqdm import tqdm
 
 from utils import benchmark, test
-from utils.advent import get_input
+from utils.advent import get_input, DEBUG
 from utils.itertools2 import degenerate
 from utils.otqdm import otqdm
 from utils.printing import debug_print
@@ -34,6 +34,26 @@ def part1(raw: str):
         acc = eval(expr, {"acc": acc})
     return acc
 
+def reapply(line, acc_past: set[int], acc_future: set[int]):
+    actual_future = set()
+    for acc in acc_past:
+        expr = line.removeprefix("acc = ")
+        if "if" in line:
+            expr, cond = expr.split(" if acc ")
+            comp, num = cond[0], int(cond[2:])
+            if comp == "<":
+                if not acc < num:
+                    actual_future.add(acc)
+                    continue
+            else:
+                assert comp == ">"
+                if not acc > num:
+                    actual_future.add(acc)
+                    continue
+        actual_future.add(eval(expr, {"acc": acc}))
+    # there are targets we could not reach
+    # e.g. acc = acc + 2 if ac > 0 can never make 1
+    assert actual_future.issubset(acc_future)
 
 
 def uneval_factory(assignment: str) -> Callable[[int], int]:
@@ -61,28 +81,26 @@ def part2(raw: str):
         uneval = uneval_factory(line.split(" if acc ")[0])
         if "if" in line:
             assignment, condition = line.split(" if acc ")
-            comp, num = condition[0], int(condition[2:])
+            comp_op, comp_target = condition[0], int(condition[2:])
 
-            if comp == "<":
-                for target in acc:
-                    unevaled = uneval(target)
-                    target_met = target < num
-                    unevaled_met = unevaled < num
-                    if not target_met:
-                        next_acc.add(target)
-                    if unevaled_met:
+            if comp_op == "<":
+                for future in acc:
+                    unevaled = uneval(future)
+                    if unevaled < comp_target:
                         next_acc.add(unevaled)
+                    if future >= comp_target:
+                        next_acc.add(future)
             else:
-                for target in acc:
-                    unevaled = uneval(target)
-                    target_met = target > num
-                    unevaled_met = unevaled > num
-                    if not target_met:
-                        next_acc.add(target)
-                    if unevaled_met:
+                for future in acc:
+                    unevaled = uneval(future)
+                    if unevaled > comp_target:
                         next_acc.add(unevaled)
+                    if future <= comp_target:
+                        next_acc.add(future)
         else:
             next_acc = {uneval(x) for x in acc}
+        if DEBUG:
+            reapply(line, next_acc, acc)
         acc = next_acc
         debug_print(len(acc))
 
