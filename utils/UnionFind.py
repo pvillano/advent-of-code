@@ -103,7 +103,7 @@ class UnionFind[T: Hashable]:
 
     def to_sets(self) -> list[set[T]]:
         setlist: defaultdict[int, list[T]] = defaultdict(list)
-        for idx, item in self.__toOriginal:
+        for idx, item in enumerate(self.__toOriginal):
             key = self.__find(idx)
             setlist[key].append(item)
         return [set(l) for l in setlist.values()]
