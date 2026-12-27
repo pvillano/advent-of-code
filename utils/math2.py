@@ -5,6 +5,9 @@ class IntNegativeInfinity:
     def __eq__(self, other):
         return isinstance(other, IntNegativeInfinity)
 
+    def __repr__(self) -> str:
+        return "IntNegativeInfinity()"
+
     def __lt__(self, other) -> bool:
         if isinstance(other, IntNegativeInfinity):
             return False
@@ -78,6 +81,9 @@ class IntNegativeInfinity:
 class IntPosInfinity:
     def __eq__(self, other):
         return isinstance(other, IntPosInfinity)
+
+    def __repr__(self) -> str:
+        return "IntPosInfinity()"
 
     def __gt__(self, other):
         if isinstance(other, IntNegativeInfinity):
@@ -177,7 +183,7 @@ class IntPosInfinity:
     # __floor__
     # __ceil__
 
-ExtendedIntegerType = int | IntNegativeInfinity | IntPosInfinity
+type ExtendedIntegerType = int | IntNegativeInfinity | IntPosInfinity
 
 class ForbiddenNumber(Number):
     def __hash__(self) -> int:

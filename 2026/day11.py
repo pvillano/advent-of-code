@@ -4,10 +4,10 @@ from typing import Literal
 
 from utils import get_input, test, benchmark
 from utils.itertools2 import degenerate
-from utils.math2 import IntNegativeInfinity, IntPosInfinity, ExtendedIntegerType
+from utils.math2 import IntNegativeInfinity, IntPosInfinity
 
-ApplyLambda = Callable[[ExtendedIntegerType], ExtendedIntegerType]
-ApplyPairLambda = Callable[[int | IntNegativeInfinity, int | IntPosInfinity], tuple[int | IntNegativeInfinity, int | IntPosInfinity]]
+type ApplyLambda[T: (IntNegativeInfinity, int, IntPosInfinity)] = Callable[[T], T]
+type ApplyPairLambda = Callable[[int | IntNegativeInfinity, int | IntPosInfinity], tuple[int | IntNegativeInfinity, int | IntPosInfinity]]
 
 def apply_factory(var_op_var: str) -> ApplyLambda:
     oper0, symb, oper1 = var_op_var.split()
@@ -65,7 +65,7 @@ def forward_parse(raw: str):
             flips="- acc" in line
         )
 
-def part2bottom_up_symbolic(raw: str):
+def part2(raw: str):
     """
     the number of possibilities created by this BACKSTEP:
     if there is no condition then no change
@@ -88,14 +88,23 @@ def part2bottom_up_symbolic(raw: str):
     parsed = forward_parse(raw)
     manual_cache: dict[tuple[int,int | IntNegativeInfinity, int | IntPosInfinity], int] = dict()
     def recurse(instruction_ptr: int, in_start: int | IntNegativeInfinity, in_stop_incl: int | IntPosInfinity) -> int:
+        assert in_start <= in_stop_incl
+
+        # perform outside of cache since recomputing is faster(?)
         if instruction_ptr == len(parsed):
             gt_left = in_start <= 2026
             lt_right = in_stop_incl >= 2026
             if gt_left and lt_right:
                 return 1
             return 0
+
         line = parsed[instruction_ptr]
         params = (instruction_ptr, in_start, in_stop_incl)
+
+        if params in manual_cache:
+            return manual_cache[params]
+
+        # always apply
         if (line.cond is None
                 or (line.cond.op == '<' and (in_stop_incl < line.cond.val))
                 or (line.cond.op == '>' and (in_start > line.cond.val))):
@@ -106,8 +115,14 @@ def part2bottom_up_symbolic(raw: str):
             cache_val = recurse(instruction_ptr + 1, out_start, out_stop_incl)
             manual_cache[params] = cache_val
             return cache_val
-        if params in manual_cache:
-            return manual_cache[params]
+
+
+        # never apply
+        if ((line.cond.op == '<' and (in_start >= line.cond.val) or
+            (line.cond.op == '>' and (in_stop_incl <= line.cond.val)))):
+            cache_val = recurse(instruction_ptr + 1, in_start, in_stop_incl)
+            manual_cache[params] = cache_val
+            return cache_val
 
         assert in_start <= line.cond.val <= in_stop_incl
 
@@ -120,13 +135,15 @@ def part2bottom_up_symbolic(raw: str):
             interval_a, interval_b = interval_b, interval_a
 
 
-        cache_val = recurse(instruction_ptr + 1, *interval_a) + recurse(instruction_ptr + 1, *interval_b)
+        cache_val = 0
+        if interval_a[0] <= interval_a[1]:
+            cache_val += recurse(instruction_ptr + 1, *interval_a)
+        if interval_b[0] <= interval_b[1]:
+            cache_val += recurse(instruction_ptr + 1, *interval_b)
         manual_cache[params] = cache_val
         return cache_val
 
     return recurse(0,IntNegativeInfinity(),IntPosInfinity())
-
-part2 = part2bottom_up_symbolic
 
 test1 = """acc = acc + 48 if acc < 460
 acc = 1538 - acc
