@@ -12,7 +12,7 @@ class UnionFind[T: Hashable]:
     __toOriginal: list[T]
     __pointers: list[int]
     __ranks: list[int]
-    __sizes: list[int]
+    # __sizes: list[int]
     setCount: int
 
     def __init__(self, items: Iterable[T]|None = None):
@@ -25,7 +25,7 @@ class UnionFind[T: Hashable]:
         self.__pointers = list(range(len(self.__toOriginal)))
         self.setCount = len(self.__toOriginal)
         self.__ranks = [0] * len(self.__toOriginal)
-        self.__sizes = [1] * len(self.__toOriginal)
+        # self.__sizes = [1] * len(self.__toOriginal)
 
     def add(self, item: T) -> bool:
         """
@@ -41,7 +41,7 @@ class UnionFind[T: Hashable]:
         self.__pointers.append(new_idx)
         self.setCount += 1
         self.__ranks.append(0)
-        self.__sizes.append(1)
+        # self.__sizes.append(1)
         return True
 
 
@@ -54,14 +54,12 @@ class UnionFind[T: Hashable]:
         :return:
         """
         while self.__pointers[x] != x:
-            next_x = self.__pointers[x]
+            x_old_parent = self.__pointers[x]
             # x is adopted by their grandparent
-            grandparent = self.__pointers[self.__pointers[x]]
+            grandparent = self.__pointers[x_old_parent]
             self.__pointers[x] = grandparent
-            x_old_parent = next_x
-
-            self.__sizes[x_old_parent] -= self.__sizes[x]
-            x = next_x
+            # self.__sizes[x_old_parent] -= self.__sizes[x]
+            x = x_old_parent
         return x
 
     def find(self, x: T) -> T:
@@ -88,9 +86,13 @@ class UnionFind[T: Hashable]:
         # so that max height does not grow
         if self.__ranks[x] < self.__ranks[y]:
             x, y = y, x
+        # # alternatively merge by size, smaller into the bigger
+        # if self.__sizes[x] < self.__sizes[y]:
+        #     x, y = y, x
         self.__pointers[y] = x
-        self.__sizes[x] += self.__sizes[y]
+        # self.__sizes[x] += self.__sizes[y]
         self.setCount -= 1
+        # the distance from the bottom only changes if y makes x taller
         if self.__ranks[x] == self.__ranks[y]:
             self.__ranks[x] += 1
         return
