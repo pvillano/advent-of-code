@@ -4,25 +4,26 @@ from typing import Literal
 
 from utils import get_input, test, benchmark
 from utils.itertools2 import degenerate
+from utils.math2 import IntNegativeInfinity, IntPosInfinity, ExtendedIntegerType
 
-ApplyLambda = Callable[[int|None], int|None]
-ApplyPairLambda = Callable[[int|None,int|None], tuple[int|None,int|None]]
+ApplyLambda = Callable[[ExtendedIntegerType], ExtendedIntegerType]
+ApplyPairLambda = Callable[[int | IntNegativeInfinity, int | IntPosInfinity], tuple[int | IntNegativeInfinity, int | IntPosInfinity]]
 
 def apply_factory(var_op_var: str) -> ApplyLambda:
     oper0, symb, oper1 = var_op_var.split()
     match (oper0, symb, oper1):
         case "acc", "+", strop:
             c = int(strop)
-            return lambda acc: acc + c if acc is not None else None
+            return lambda acc: acc + c
         case strop, "+", "acc":
             c = int(strop)
-            return lambda acc: c + acc if acc is not None else None
+            return lambda acc: acc + c
         case "acc", "-", strop:
             c = int(strop)
-            return lambda acc: acc - c if acc is not None else None
+            return lambda acc: acc - c
         case strop, "-", "acc":
             c = int(strop)
-            return lambda acc: c - acc if acc is not None else None
+            return lambda acc: -acc + c
         case ohno:
             raise Exception(f"Unexpected unapply input: {ohno}")
 
@@ -85,58 +86,45 @@ def part2bottom_up_symbolic(raw: str):
 
     """
     parsed = forward_parse(raw)
-    manual_cache: dict[tuple[int,int | None,int | None], int] = dict()
-    def recurse(instr: int, in_start: int | None, in_stop_incl: int | None) -> int:
-        if instr == len(parsed):
-            gt_left = in_start is None or 2026 >= in_start
-            lt_right = in_stop_incl is None or 2026 <= in_stop_incl
+    manual_cache: dict[tuple[int,int | IntNegativeInfinity, int | IntPosInfinity], int] = dict()
+    def recurse(instruction_ptr: int, in_start: int | IntNegativeInfinity, in_stop_incl: int | IntPosInfinity) -> int:
+        if instruction_ptr == len(parsed):
+            gt_left = in_start <= 2026
+            lt_right = in_stop_incl >= 2026
             if gt_left and lt_right:
                 return 1
             return 0
-        line = parsed[instr]
-        params = (instr, in_start, in_stop_incl)
+        line = parsed[instruction_ptr]
+        params = (instruction_ptr, in_start, in_stop_incl)
         if (line.cond is None
-                or (line.cond.op == '<' and (in_stop_incl is not None and in_stop_incl < line.cond.val))
-                or (line.cond.op == '>' and (in_start is not None and in_start > line.cond.val))):
+                or (line.cond.op == '<' and (in_stop_incl < line.cond.val))
+                or (line.cond.op == '>' and (in_start > line.cond.val))):
             # the number of valid starting numbers for line k in the range (in_start, in_stop)
             # is equal to the number of valid starting numbers for line k+1
             #                                          in the range (out_start, out_stop_incl)
-            out_start = line.apply(in_start) if in_start is not None else None
-            out_stop_incl = line.apply(in_stop_incl) if in_stop_incl is not None else None
-            if line.flips:
-                out_start, out_stop_incl = out_stop_incl, out_start
-            cache_val = recurse(instr + 1, out_start, out_stop_incl)
+            out_start, out_stop_incl = line.apply_pair(in_start, in_stop_incl)
+            cache_val = recurse(instruction_ptr + 1, out_start, out_stop_incl)
             manual_cache[params] = cache_val
             return cache_val
         if params in manual_cache:
             return manual_cache[params]
 
-        assert ((in_start is None or in_start <= line.cond.val)
-                and (in_stop_incl is None or line.cond.val <= in_stop_incl))
-
+        assert in_start <= line.cond.val <= in_stop_incl
 
         if line.cond.op == "<":
-            pairs = line.apply_pair(in_start, line.cond.val - 1), (line.cond.val, in_stop_incl)
+            interval_a, interval_b = line.apply_pair(in_start, line.cond.val - 1), (line.cond.val, in_stop_incl)
         else:
-            pairs = (in_start, line.cond.val), line.apply_pair(line.cond.val + 1, in_stop_incl)
+            interval_a, interval_b = (in_start, line.cond.val), line.apply_pair(line.cond.val + 1, in_stop_incl)
 
-        match pairs[0][0], pairs[1][0]:
-            case None, None: pass
-            case None, _: pass
-            case _, None:
-                pairs = (pairs[1], pairs[0])
-            case a, b:
-                if b < a:
-                    pairs = (pairs[1], pairs[0])
+        if interval_a[0] > interval_b[0] :
+            interval_a, interval_b = interval_b, interval_a
 
 
-        cache_val = recurse(instr + 1, *pairs[0]) + recurse(instr + 1, *pairs[1])
+        cache_val = recurse(instruction_ptr + 1, *interval_a) + recurse(instruction_ptr + 1, *interval_b)
         manual_cache[params] = cache_val
         return cache_val
 
-        # the actual hard part lol
-
-    return recurse(0,None,None)
+    return recurse(0,IntNegativeInfinity(),IntPosInfinity())
 
 part2 = part2bottom_up_symbolic
 
