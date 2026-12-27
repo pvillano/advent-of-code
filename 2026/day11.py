@@ -5,6 +5,7 @@ from typing import Literal
 from utils import get_input, test, benchmark
 from utils.itertools2 import degenerate
 from utils.math2 import IntNegativeInfinity, IntPosInfinity
+from utils.printing import debug_print
 
 type ApplyLambda[T: (IntNegativeInfinity, int, IntPosInfinity)] = Callable[[T], T]
 type ApplyPairLambda = Callable[[int | IntNegativeInfinity, int | IntPosInfinity], tuple[int | IntNegativeInfinity, int | IntPosInfinity]]
@@ -87,7 +88,10 @@ def part2(raw: str):
     """
     parsed = forward_parse(raw)
     manual_cache: dict[tuple[int,int | IntNegativeInfinity, int | IntPosInfinity], int] = dict()
+    calls = [0]
+    hits = [0]
     def recurse(instruction_ptr: int, in_start: int | IntNegativeInfinity, in_stop_incl: int | IntPosInfinity) -> int:
+        calls[0] += 1
         assert in_start <= in_stop_incl
 
         # perform outside of cache since recomputing is faster(?)
@@ -102,6 +106,7 @@ def part2(raw: str):
         params = (instruction_ptr, in_start, in_stop_incl)
 
         if params in manual_cache:
+            hits[0] += 1
             return manual_cache[params]
 
         # always apply
@@ -143,7 +148,9 @@ def part2(raw: str):
         manual_cache[params] = cache_val
         return cache_val
 
-    return recurse(0,IntNegativeInfinity(),IntPosInfinity())
+    answer = recurse(0,IntNegativeInfinity(),IntPosInfinity())
+    print(f"{len(manual_cache)=} calls={calls[0]} cache_hits={hits[0]}")
+    return answer
 
 test1 = """acc = acc + 48 if acc < 460
 acc = 1538 - acc
