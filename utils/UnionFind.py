@@ -64,7 +64,7 @@ class UnionFind[T: Hashable]:
 
     def find(self, x: T) -> T:
         """
-
+        Find the representative of x's set.
         :param x:
         :return:
         """
