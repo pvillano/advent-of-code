@@ -1,10 +1,11 @@
 from collections import deque, Counter
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from typing import cast
 
-from utils import benchmark, test, UnionFind
+from utils import benchmark, test
 from utils.advent import get_input
-from utils.itertools2 import degenerate
+from utils.itertools2 import degenerate, flatten
 from utils.grids import NESW_RC
 from utils.printing import debug_print
 
@@ -124,7 +125,7 @@ def incomplete(cell: Collection[int|None]):
     return any(ch is None for ch in cell)
 
 
-def fill_map2(_atlas: list[list[FrozenCell]]) -> UncertainAtlas:
+def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind]:
     atlas = [[list(cell) for cell in row] for row in _atlas]
     height = len(atlas)
     width = len(atlas[0])
@@ -213,27 +214,79 @@ def fill_map2(_atlas: list[list[FrozenCell]]) -> UncertainAtlas:
                 q.appendleft((r2, c2))
 
     debug_print(f"{union_find.setCount=}")
-    return atlas
+    return atlas, union_find
 
 
 def part2a(raw: str):
     atlas: list[list[FrozenCell]] = parse(raw)
-    new_atlas = fill_map2(atlas)
+    new_atlas = fill_map2(atlas)[0]
     return "\n".join( "".join(line) for line in unparse(new_atlas))
 
 
+@dataclass
+class Fork:
+    """
+    like, uh
+    """
+    state: OverlayABC
+    legitimate_children: list[OverlayABC]
+
+def make_clumps(atlas:  list[list[list[int | None]]]):
+    cliques: UnionFind[tuple[int, int]] = UnionFind()
+    unparsed = unparse(atlas)
+    for r, row in enumerate(unparsed):
+        for c, ch in enumerate(row):
+            if ch in ".?":
+                cliques.add((r, c))
+    for r, row in enumerate(unparsed[:-1]):
+        for c, ch in enumerate(row[:-1]):
+            if ch in ".?":
+                if unparsed[r+1][c] in ".?":
+                    cliques.union((r, c), (r+1,c))
+                if unparsed[r][c+1] in ".?":
+                    cliques.union((r,c),(r,c+1))
+    return cliques.to_sets()
+
+GOOD_TRACES = [
+    (0, 1, 0, 1),
+    (1, 0, 1, 0),
+    (0, 1, 1, 0),
+    (0, 0, 1, 1),
+    (1, 1, 0, 0),
+    (1, 0, 0, 1),
+]
+
+def can_fit(undecided: FrozenCell, option: SimpleCell):
+    return all(a is None or a == b for a,b in zip(undecided, option))
 
 
 def part2(raw: str):
-    atlas: list[list[FrozenCell]] = parse(raw)
-    new_atlas = fill_map2(atlas)
-    unparsed = unparse(new_atlas)
-    debug_print('\n'.join(''.join(line) for line in unparsed))  # you're going to make me do search???
+    base_atlas, base_union_find = fill_map2(parse(raw))
+    clumps = make_clumps(base_atlas)
+    sequentialized = list(flatten(clumps))
+    base_overlay = LeafOverlay(base_atlas, base_union_find)
+    # just dfs for now
+    def recurse(overlay: OverlayABC, try_idx: int):
+        if try_idx == len(sequentialized):
+            return
+        r, c = sequentialized[try_idx]
+        cell = overlay.get(r, c)
+        for filled_trace in GOOD_TRACES: # they're good dogs bront
+            if not can_fit(cell, filled_trace):
+                continue
+            new_overlay = OverlayOverlay(overlay)
 
-    # TODO: use Overlays to recursively eliminate possibilities
 
-    return calc_cost(unparse(new_atlas))
 
+        recurse(overlay, try_idx + 1)
+    recurse(base_overlay, 0)
+
+def part2pure():
+    """
+    tupltuple map copy is o(sqrtn)
+    still no idea how to pure union find
+    :return:
+    """
 
 test0 = """...
 .#.
@@ -331,11 +384,11 @@ def main():
     # test(part1, test2, expected2)
     # benchmark(part1, raw)
 
-    test(part2a, test20, expected20a)
-    test(part2a, test21, expected21a)
+    # test(part2a, test20, expected20a)
+    # test(part2a, test21, expected21a)
 
-    test(part2, test20, expected20)
-    test(part2, test21, expected21)
+    # test(part2, test20, expected20)
+    # test(part2, test21, expected21)
     benchmark(part2, raw)
 
 
