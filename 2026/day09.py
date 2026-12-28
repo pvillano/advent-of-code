@@ -3,6 +3,7 @@ from collections.abc import Collection, Sequence
 from typing import cast
 
 from utils import benchmark, test
+from utils.UnionFind.UndoableUnionFind import UndoableUnionFind
 from utils.advent import get_input
 from utils.itertools2 import degenerate, flatten
 from utils.grids import NESW_RC
@@ -125,7 +126,7 @@ def incomplete(cell: Collection[int|None]):
     return any(ch is None for ch in cell)
 
 
-def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind]:
+def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind[tuple[int, int]]]:
     atlas = [[list(cell) for cell in row] for row in _atlas]
     height = len(atlas)
     width = len(atlas[0])
@@ -255,16 +256,23 @@ def fill_map3(raw: str) -> Sequence[Sequence[FrozenCell | LiveCell]]:
     sequential = list(flatten(clumps))
 
     atlas = cast(list[list[FrozenCell]], [[tuple(l) for l in row] for row in base_atlas])
+    union_find = UndoableUnionFind(base_union_find)
 
     # just dfs for now
-    def recurse(try_idx: int):
+    def recurse(try_idx: int) -> bool:
         if try_idx == len(sequential):
-            return
+            return True
         r, c = sequential[try_idx]
-        cell: FrozenCell = atlas[r][c]
+        old_cell: FrozenCell = atlas[r][c]
         for filled_trace in GOOD_TRACES: # they're good dogs bront
-            if not can_fit(cell, filled_trace):
+            if not can_fit(old_cell, filled_trace):
                 continue
+            # TODO: check to see if it makes a single loop
+            atlas[r][c] = filled_trace
+            if recurse(try_idx+1):
+                return True
+        atlas[r][c] = old_cell
+        return False
 
     recurse(0)
     return atlas
