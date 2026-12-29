@@ -83,3 +83,6 @@ class UnionFindBase[T: Hashable]:
             if self._find(parent) == x_ptr:
                 l.append(self._to_original[y_ptr])
         return set(l)
+
+    def __contains__(self, item: T):
+        return item in self._to_index
