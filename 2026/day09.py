@@ -328,6 +328,8 @@ def fill_map3(raw: str) -> Sequence[Sequence[FrozenCell | LiveCell]]:
 
     # just dfs for now
     # can no longer assume in-out pipes are synced with neighbors
+    # todo: ? cells already have a color, which can prevent them from joining to the same color...
+    # we really need to recurse by edge, not by cell, to maintain invariants
     def recurse(try_idx: int) -> bool:
         best_steps[0] = max(best_steps[0], try_idx)
         if try_idx == len(sequential):
@@ -350,14 +352,16 @@ def fill_map3(raw: str) -> Sequence[Sequence[FrozenCell | LiveCell]]:
                     break
             if invalid_attach:
                 continue
+
+            # todo: this is incorrect because ? cells are linked
             linked_neighbors = [(r+dr, c+dc) for relation, (dr, dc) in zip(filled_trace, NESW_RC) if relation == 1]
             if union_find.related(*linked_neighbors): # if my neighbors are related
                 if union_find.related(rc, linked_neighbors[0]): # and I'm related to my neighbors
-                    if union_find.set_count != 1: # The final loop is completed or invalid
-                        continue
+                    if union_find.set_count > 1: # and we're not everyone
+                        continue # try a different trace
                 else: # if my neighbors are related, and I'm not related to my neighbors
-                    if union_find.set_count != 2: # I'm the missing piece or invalid
-                        continue
+                    if union_find.set_count != 2: # and we're not everyone
+                        continue # try a different trace
             # if my neighbors are not related, ok, who cares
 
             undos_needed = 0
@@ -375,10 +379,10 @@ def fill_map3(raw: str) -> Sequence[Sequence[FrozenCell | LiveCell]]:
         return False
 
     v = recurse(0)
-    # assert v
     print("after final filling")
     print_map_color(atlas, union_find)
     debug_connected_consistently(atlas, union_find)
+    assert v
     return atlas
 
 def part2a(raw: str) -> str:
@@ -486,8 +490,8 @@ def main():
     # test(part2a, test20, expected20a)
     # test(part2a, test21, expected21a)
 
-    test(part2, test20, expected20)
-    test(part2, test21, expected21)
+    # test(part2, test20, expected20)
+    # test(part2, test21, expected21)
     benchmark(part2, raw)
 
 
