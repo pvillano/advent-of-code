@@ -1,8 +1,10 @@
 from collections import deque, Counter
 from collections.abc import Collection, Sequence
+from random import random
 from typing import cast
 
 from utils import benchmark, test
+from utils.UnionFind.UnionFindBase import UnionFindBase
 from utils.UnionFind.UndoableUnionFind import UndoableUnionFind
 from utils.advent import get_input
 from utils.itertools2 import degenerate, flatten
@@ -12,6 +14,7 @@ from utils.printing import debug_print
 from day09lib import *
 
 traces = {
+    #  : (N, E, S, W),
     '.': (None, None, None,None),
     "#": (0, 0, 0, 0),
 
@@ -142,6 +145,8 @@ def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind
             if _atlas[r][c] != traces['#']:
                 union_find.add((r,c))
 
+    # TODO: make sure cells filled in problem statement are added to the union find properly
+
     # initial dual normalization and unioning
     # each cell PULLS from neighbors and border
     for r in range(height):
@@ -219,6 +224,35 @@ def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind
     debug_print(f"{union_find.set_count=}")
     return atlas, union_find
 
+def print_map_color(atlas: list[list[FrozenCell]], union_find: UnionFindBase[tuple[int,int]]):
+    unparsed = unparse(atlas)
+    cliques = union_find.to_sets()
+    color_atlas = [[((0,0,0),(64,64,64))] * len(unparsed[0]) for _ in unparsed]
+    for color_idx, rc_set in enumerate(cliques):
+        if len(rc_set) == 1:
+            r,c = next(iter(rc_set))
+            if unparsed[r][c] == '#':
+                color_atlas[r][c] = ((0,0,0),(64,64,64))
+            elif unparsed[r][c] == '.':
+                color_atlas[r][c] = ((192,192,192),(255,255,255))
+            continue
+        bg = tuple(int(random() * 128) for _ in range(3))
+        fg = tuple((x+64) for x in bg)
+
+        fgbg = (fg, bg)
+        for r,c in rc_set:
+            color_atlas[r][c] = fgbg
+    ansi = ""
+    print(ansi)
+    for row_ch, row_color in zip(unparsed, color_atlas):
+        for ch, (fg, bg) in zip(row_ch, row_color):
+            newer = f"\033[38;2;{";".join(str(x) for x in fg)};48;2;{";".join(str(x) for x in bg)}m"
+            if ansi != newer:
+                print(newer, end="")
+                ansi = newer
+            print(ch, end="")
+        print("\033[39m\033[49m")
+
 
 
 def make_clumps(atlas:  list[list[list[int | None]]]):
@@ -246,7 +280,7 @@ GOOD_TRACES = [
     (1, 0, 0, 1),
 ]
 
-def can_fit(undecided: FrozenCell, option: SimpleCell):
+def can_overlay(undecided: FrozenCell, option: SimpleCell):
     return all(a is None or a == b for a,b in zip(undecided, option))
 
 
@@ -254,27 +288,68 @@ def fill_map3(raw: str) -> Sequence[Sequence[FrozenCell | LiveCell]]:
     base_atlas, base_union_find = fill_map2(parse(raw))
     clumps = make_clumps(base_atlas)
     sequential = list(flatten(clumps))
+    assert len(sequential) == sum(sum(1 for ch in row if ch in ".?") for row in unparse(base_atlas))
 
-    atlas = cast(list[list[FrozenCell]], [[tuple(l) for l in row] for row in base_atlas])
+    atlas = [[cast(FrozenCell, tuple(l)) for l in row] for row in base_atlas]
     union_find = UndoableUnionFind(base_union_find)
 
+    print_map_color(atlas, union_find)
+    height = len(base_atlas)
+    width = len(base_atlas[0])
+
+    best_steps = [0]
+
     # just dfs for now
+    # can no longer assume in-out pipes are synced with neighbors
     def recurse(try_idx: int) -> bool:
+        best_steps[0] = max(best_steps[0], try_idx)
         if try_idx == len(sequential):
             return True
-        r, c = sequential[try_idx]
-        old_cell: FrozenCell = atlas[r][c]
+        r, c = rc = sequential[try_idx]
+        old_cell: FrozenCell = cast(FrozenCell, atlas[r][c])
         for filled_trace in GOOD_TRACES: # they're good dogs bront
-            if not can_fit(old_cell, filled_trace):
+            if not can_overlay(old_cell, filled_trace):
                 continue
-            # TODO: check to see if it makes a single loop
+            invalid_attach = False
+            for idx, (dr, dc) in enumerate(NESW_RC):
+                neighbor_r, neighbor_c = r + dr, c + dc
+                if not (0 <= neighbor_r < height and 0 <= neighbor_c < width):
+                    if filled_trace[idx] == 1: # pipe to oob
+                        invalid_attach = True
+                        break
+                neighbor_cell = atlas[neighbor_r][neighbor_c]
+                if neighbor_cell[(idx+2)%4] is not None and neighbor_cell[(idx+2)%4] != filled_trace[idx]:
+                    invalid_attach = True
+                    break
+            if invalid_attach:
+                continue
+            linked_neighbors = [(r+dr, c+dc) for relation, (dr, dc) in zip(filled_trace, NESW_RC) if relation == 1]
+            if union_find.related(*linked_neighbors): # if my neighbors are related
+                if union_find.related(rc, linked_neighbors[0]): # and I'm related to my neighbors
+                    if union_find.set_count != 1: # The final loop is completed or invalid
+                        continue
+                else: # if my neighbors are related, and I'm not related to my neighbors
+                    if union_find.set_count != 2: # I'm the missing piece or invalid
+                        continue
+            # if my neighbors are not related, ok, who cares
+
+            undos_needed = 0
+            for r2c2 in linked_neighbors:
+                if not union_find.related(rc, r2c2):
+                    union_find.union(rc, r2c2)
+                    undos_needed += 1
+
             atlas[r][c] = filled_trace
             if recurse(try_idx+1):
                 return True
+            for _ in range(undos_needed):
+                union_find.undo()
         atlas[r][c] = old_cell
         return False
 
-    recurse(0)
+    v = recurse(0)
+    # assert v
+    print_map_color(atlas, union_find)
     return atlas
 
 def part2a(raw: str) -> str:

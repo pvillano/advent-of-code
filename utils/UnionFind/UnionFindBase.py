@@ -75,3 +75,11 @@ class UnionFindBase[T: Hashable]:
             key = self._find(idx)
             setlist[key].append(item)
         return [set(l) for l in setlist.values()]
+
+    def siblings_o_n(self, x: T) -> set[T]:
+        x_ptr = self._find(self._to_index[x])
+        l = []
+        for y_ptr, parent  in enumerate(self._pointers):
+            if self._find(parent) == x_ptr:
+                l.append(self._to_original[y_ptr])
+        return set(l)
