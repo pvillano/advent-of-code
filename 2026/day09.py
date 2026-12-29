@@ -308,74 +308,50 @@ GOOD_TRACES = [
 def can_overlay(undecided: FrozenCell, option: SimpleCell):
     return all(a is None or a == b for a,b in zip(undecided, option))
 
-
 def fill_map3(raw: str) -> Sequence[Sequence[FrozenCell | LiveCell]]:
-    base_atlas, base_union_find = fill_map2(parse(raw))
-    clumps = make_clumps(base_atlas)
-    sequential = list(flatten(clumps))
-    assert len(sequential) == sum(sum(1 for ch in row if ch in ".?") for row in unparse(base_atlas))
+    atlas, base_union_find = fill_map2(parse(raw))
+    clumps = make_clumps(atlas)
+    sequential = flatten(clumps)
+    decisions = list(flatten([(r,c,i) for i, ch in tuple(enumerate(atlas[r][c]))[1:3] if ch is None] for r,c in sequential))
 
-    atlas = [[cast(FrozenCell, tuple(l)) for l in row] for row in base_atlas]
     union_find = UndoableUnionFind(base_union_find)
 
     print("before recursive filling")
     print_map_color(atlas, union_find)
     debug_connected_consistently(atlas, union_find)
-    height = len(base_atlas)
-    width = len(base_atlas[0])
-
-    best_steps = [0]
-
-    # just dfs for now
-    # can no longer assume in-out pipes are synced with neighbors
-    # todo: ? cells already have a color, which can prevent them from joining to the same color...
-    # we really need to recurse by edge, not by cell, to maintain invariants
-    def recurse(try_idx: int) -> bool:
-        best_steps[0] = max(best_steps[0], try_idx)
-        if try_idx == len(sequential):
+    def recurse(decision_no: int) -> bool:
+        if decision_no == len(decisions):
             return True
-        r, c = rc = sequential[try_idx]
-        old_cell: FrozenCell = cast(FrozenCell, atlas[r][c])
-        for filled_trace in GOOD_TRACES: # they're good dogs bront
-            if not can_overlay(old_cell, filled_trace):
-                continue
-            invalid_attach = False
-            for idx, (dr, dc) in enumerate(NESW_RC):
-                neighbor_r, neighbor_c = r + dr, c + dc
-                if not (0 <= neighbor_r < height and 0 <= neighbor_c < width):
-                    if filled_trace[idx] == 1: # pipe to oob
-                        invalid_attach = True
-                        break
-                neighbor_cell = atlas[neighbor_r][neighbor_c]
-                if neighbor_cell[(idx+2)%4] is not None and neighbor_cell[(idx+2)%4] != filled_trace[idx]:
-                    invalid_attach = True
-                    break
-            if invalid_attach:
-                continue
-
-            # todo: this is incorrect because ? cells are linked
-            linked_neighbors = [(r+dr, c+dc) for relation, (dr, dc) in zip(filled_trace, NESW_RC) if relation == 1]
-            if union_find.related(*linked_neighbors): # if my neighbors are related
-                if union_find.related(rc, linked_neighbors[0]): # and I'm related to my neighbors
-                    if union_find.set_count > 1: # and we're not everyone
-                        continue # try a different trace
-                else: # if my neighbors are related, and I'm not related to my neighbors
-                    if union_find.set_count != 2: # and we're not everyone
-                        continue # try a different trace
-            # if my neighbors are not related, ok, who cares
-
-            undos_needed = 0
-            for r2c2 in linked_neighbors:
-                if not union_find.related(rc, r2c2):
-                    union_find.union(rc, r2c2)
-                    undos_needed += 1
-
-            atlas[r][c] = filled_trace
-            if recurse(try_idx+1):
+        r,c,i = decisions[decision_no]
+        dr, dc = NESW_RC[i]
+        r2, c2 = r + dr, c + dc
+        cell = atlas[r][c]
+        neighbor = atlas[r2][c2]
+        assert cell[i] is None
+        assert neighbor[(i+2)%4] is None
+        # can add another wall
+        if sum(1 for d in cell if d == 0) < 2 and sum(1 for d in neighbor if d == 0) < 2:
+            cell[i] = 0
+            neighbor[(i+2)%4] = 0
+            if recurse(decision_no + 1):
                 return True
-            for _ in range(undos_needed):
+            cell[i] = None
+            neighbor[(i+2)%4] = None
+        # can add another link
+        if sum(1 for d in cell if d == 1) < 2 and sum(1 for d in neighbor if d == 1) < 2:
+            if not union_find.related((r,c), (r2, c2)):
+                cell[i] = 1
+                neighbor[(i+2)%4] = 1
+                union_find.union((r,c),(r2,c2))
+                if recurse(decision_no + 1):
+                    return True
+                cell[i] = None
+                neighbor[(i+2)%4] = None
                 union_find.undo()
-        atlas[r][c] = old_cell
+            elif union_find.set_count == 1:
+                cell[i] = 1
+                neighbor[(i+2)%4] = 1
+                return True
         return False
 
     v = recurse(0)
@@ -490,8 +466,8 @@ def main():
     # test(part2a, test20, expected20a)
     # test(part2a, test21, expected21a)
 
-    # test(part2, test20, expected20)
-    # test(part2, test21, expected21)
+    test(part2, test20, expected20)
+    test(part2, test21, expected21)
     benchmark(part2, raw)
 
 
