@@ -6,7 +6,7 @@ from typing import cast
 from utils import benchmark, test
 from utils.UnionFind.UnionFindBase import UnionFindBase
 from utils.UnionFind.UndoableUnionFind import UndoableUnionFind
-from utils.advent import get_input
+from utils.advent import get_input, DEBUG
 from utils.itertools2 import degenerate, flatten
 from utils.grids import NESW_RC
 from utils.printing import debug_print
@@ -128,6 +128,21 @@ def part1(raw: str) -> int:
 def incomplete(cell: Collection[int|None]):
     return any(ch is None for ch in cell)
 
+def debug_connected_consistently(atlas: Sequence[Sequence[FrozenCell | LiveCell]], union_find: UnionFindBase):
+    if not DEBUG:
+        return
+    for r, row in enumerate(atlas[:-1]):
+        for c, cell in enumerate(row[:-1]):
+            for idx, dr, dc in ((1, 0, 1), (2, 1, 0)):
+                r2, c2 = r + dr, c + dc
+                neighbor = atlas[r2][c2]
+                assert cell[idx] == neighbor[(idx+2)%4]
+                # handle "#" not in union_find
+                if tuple(cell) == (0,0,0,0) or tuple(neighbor) == (0,0,0,0):
+                    continue
+                if cell[idx] == 1:
+                    assert union_find.related((r,c), (r2,c2))
+
 
 def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind[tuple[int, int]]]:
     atlas = [[list(cell) for cell in row] for row in _atlas]
@@ -140,21 +155,24 @@ def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind
     # seed queue and union-find
     for r in range(height):
         for c in range(width):
-            if incomplete(atlas[r][c]):
-                q.appendleft((r, c))
             if _atlas[r][c] != traces['#']:
+                q.appendleft((r, c))
                 union_find.add((r,c))
 
     # TODO: make sure cells filled in problem statement are added to the union find properly
 
+    print("before fill_map2")
+    print_map_color(atlas, union_find)
+    # from problem description cells are not connected consistently
+    # debug_connected_consistently(atlas, union_find)
+
     # initial dual normalization and unioning
+    # cells may be . # or full
     # each cell PULLS from neighbors and border
     for r in range(height):
         for c in range(width):
             cell = atlas[r][c]
             for i in range(4):
-                if cell[i] is not None:
-                    continue
                 dr, dc = NESW_RC[i]
                 r2, c2 = r + dr, c + dc
                 # border
@@ -167,7 +185,11 @@ def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind
                     if cell[i] == 1:
                         union_find.union((r,c),(r2,c2))
 
+    print("after initial filling")
+    print_map_color(atlas, union_find)
+    debug_connected_consistently(atlas, union_find)
     while q:
+        # debug_connected_consistently(atlas, union_find)
         r, c = q.pop()
         cell = atlas[r][c]
 
@@ -184,12 +206,13 @@ def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind
 
             # always in sync
             assert neighbor[(i + 2) % 4] is None
-
-            # no early loop terminations
+            # i.e. neighbor is not directly attached
+            # if not attached, but still related, no attach again
             if union_find.related((r,c), (r2, c2)):
-                cell[i] = 0
-                neighbor[(i + 2) % 4] = 0
-                q.appendleft((r2, c2))
+                if union_find.set_count > 1:
+                    cell[i] = 0
+                    neighbor[(i + 2) % 4] = 0
+                    q.appendleft((r2, c2))
 
         # filling out
         cnt = Counter(cell)
@@ -202,8 +225,7 @@ def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind
 
                 dr, dc = NESW_RC[i]
                 r2, c2 = r + dr, c + dc
-                # might fire for last two cells...
-                assert not union_find.related((r,c),(r2,c2))
+                assert union_find.set_count == 1 or not union_find.related((r,c),(r2,c2))
                 cell[i] = 1
                 atlas[r2][c2][(i + 2) % 4] = 1
                 union_find.union((r,c),(r2,c2))
@@ -220,11 +242,12 @@ def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind
                 atlas[r2][c2][(i + 2) % 4] = 0
                 # enqueue modified cells
                 q.appendleft((r2, c2))
+        assert cnt[0] <= 2 and cnt[1] <= 2
 
     debug_print(f"{union_find.set_count=}")
     return atlas, union_find
 
-def print_map_color(atlas: list[list[FrozenCell]], union_find: UnionFindBase[tuple[int,int]]):
+def print_map_color(atlas: Sequence[Sequence[FrozenCell | list[int | None]]], union_find: UnionFindBase[tuple[int,int]]):
     unparsed = unparse(atlas)
     cliques = union_find.to_sets()
     color_atlas = [[((0,0,0),(64,64,64))] * len(unparsed[0]) for _ in unparsed]
@@ -245,6 +268,7 @@ def print_map_color(atlas: list[list[FrozenCell]], union_find: UnionFindBase[tup
     ansi = ""
     print(ansi)
     for row_ch, row_color in zip(unparsed, color_atlas):
+        print(ansi, end="")
         for ch, (fg, bg) in zip(row_ch, row_color):
             newer = f"\033[38;2;{";".join(str(x) for x in fg)};48;2;{";".join(str(x) for x in bg)}m"
             if ansi != newer:
@@ -252,6 +276,7 @@ def print_map_color(atlas: list[list[FrozenCell]], union_find: UnionFindBase[tup
                 ansi = newer
             print(ch, end="")
         print("\033[39m\033[49m")
+    print()
 
 
 
@@ -293,7 +318,9 @@ def fill_map3(raw: str) -> Sequence[Sequence[FrozenCell | LiveCell]]:
     atlas = [[cast(FrozenCell, tuple(l)) for l in row] for row in base_atlas]
     union_find = UndoableUnionFind(base_union_find)
 
+    print("before recursive filling")
     print_map_color(atlas, union_find)
+    debug_connected_consistently(atlas, union_find)
     height = len(base_atlas)
     width = len(base_atlas[0])
 
@@ -349,7 +376,9 @@ def fill_map3(raw: str) -> Sequence[Sequence[FrozenCell | LiveCell]]:
 
     v = recurse(0)
     # assert v
+    print("after final filling")
     print_map_color(atlas, union_find)
+    debug_connected_consistently(atlas, union_find)
     return atlas
 
 def part2a(raw: str) -> str:
