@@ -4,14 +4,18 @@ from random import random
 from typing import cast
 
 from utils import benchmark, test
-from utils.UnionFind.UnionFindBase import UnionFindBase
-from utils.UnionFind.UndoableUnionFind import UndoableUnionFind
+from utils.UnionFind import UnionFindBase, UnionFind, UndoableUnionFind
 from utils.advent import get_input, DEBUG
 from utils.itertools2 import degenerate, flatten
 from utils.grids import NESW_RC
 from utils.printing import debug_print
 
-from day09lib import *
+SimpleCell = tuple[int, int, int, int] | tuple[None, None, None, None]
+FrozenCell = tuple[int | None, int | None, int | None, int | None,]
+LiveCell = list[int | None]
+FrozenAtlas = tuple[tuple[FrozenCell]]
+UncertainAtlas = list[list[list[int | None]]]
+
 
 traces = {
     #  : (N, E, S, W),
@@ -158,8 +162,6 @@ def fill_map2(_atlas: list[list[FrozenCell]]) -> tuple[UncertainAtlas, UnionFind
             if _atlas[r][c] != traces['#']:
                 q.appendleft((r, c))
                 union_find.add((r,c))
-
-    # TODO: make sure cells filled in problem statement are added to the union find properly
 
     print("before fill_map2")
     print_map_color(atlas, union_find)
