@@ -6,7 +6,7 @@ from utils.advent import get_input
 from utils.grids import NESW_RC
 from utils.printing import debug_print
 
-type AdjTuple = tuple[tuple[int,...],tuple[int,...],tuple[int,...],tuple[int,...]]
+type AdjMatrix = tuple[tuple[bool,bool,bool,bool],tuple[bool,bool,bool,bool],tuple[bool,bool,bool,bool],tuple[bool,bool,bool,bool]]
 
 human = {
     ""  : " ",
@@ -25,24 +25,29 @@ human = {
     "nesw": "┼",
 }
 
-machine = dict()
+machine: dict[AdjMatrix, str] = dict()
 
 for k,v in human.items():
     sets = k.split()
-    adj = [[],[],[],[]]
+    adj:list[list[bool]] = [[],[],[],[]]
     for i in range(4):
         for j in range(4):
             if i == j:
-                continue
+                adj[i].append(True)
+                break
             for s in sets:
                 if "nesw"[i] in s and "nesw"[j] in s:
-                    adj[i].append(j)
-    key = tuple(tuple(sorted(l)) for l in adj)
+                    adj[i].append(True)
+                    break
+                adj[i].append(False)
+            else:
+                adj[i].append(False)
+    key = tuple(tuple(l) for l in adj)
     debug_print(k, key, v)
     machine[key] = v
 
 
-def parse_mundane(room: Sequence[str]) -> AdjTuple:
+def parse_mundane(room: Sequence[str]) -> AdjMatrix:
     # guaranteed square
     # guaranteed each room has one exit per side centered
     atlas = [list(row) for row in room]
@@ -75,22 +80,25 @@ def parse_mundane(room: Sequence[str]) -> AdjTuple:
             r,c = starters[i]
             r2, c2 = starters[j]
             if atlas[r][c] == atlas[r2][c2]:
-                raw_key[i].append(j)
-    return tuple(tuple(sorted(rk)) for rk in raw_key)
+                raw_key[i].append(True)
+            else:
+                raw_key[i].append(False)
+    return tuple(tuple(rk) for rk in raw_key)
 
-def parse_recursive(room: Sequence[str], mundane_dict: dict[str, AdjTuple]):
+def parse_recursive(room: Sequence[str], mundane_dict: dict[str, AdjMatrix]):
     # assume but check that the resultant can only be entered from the top center
     pass
 
 
 def parse(raw: str):
     recursive_raw_dict: dict[str, Sequence[str]] = dict()
-    mundane_dict: dict[str, AdjTuple] = dict()
+    mundane_dict: dict[str, AdjMatrix] = dict()
     for room in raw.split("\n\n\n"):
         name, recursive, mundane = room.split("\n\n")
         name = name.removeprefix('Room "').removesuffix('":')
         recursive_raw_dict[name] = recursive.splitlines()
         mundane_dict[name] = parse_mundane(mundane.splitlines())
+
 
 
 def part1(raw: str):
