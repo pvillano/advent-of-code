@@ -1,4 +1,6 @@
 from collections.abc import Sequence
+from itertools import count
+from math import inf
 from typing import Literal
 
 from utils import benchmark, test
@@ -50,40 +52,45 @@ for k,v in human.items():
 def parse_mundane(room: Sequence[str]) -> AdjMatrix:
     # guaranteed square
     # guaranteed each room has one exit per side centered
-    atlas = [list(row) for row in room]
-    width = len(atlas)
+    width = len(room)
     mid = width//2
-    starters = ((0,mid),(mid,len(atlas)-1),(len(atlas)-1,mid),(mid,0))
-    for idx, starter in enumerate(starters):
+    starters = ((0,mid),(mid,len(room)-1),(len(room)-1,mid),(mid,0))
+    starter_to_idx = {pair: idx for idx, pair in enumerate(starters)}
+    whole_matrix = []
+    for starter_idx, starter in enumerate(starters):
+        atlas:list[list[str]] = [list(row) for row in room]
         q = [starter]
-        base_ch = 'nesw'[idx]
-        if atlas[starter[0]][starter[1]] != '.':
-            continue
-        atlas[starter[0]][starter[1]] = base_ch
-        while q:
-            r, c = q.pop()
-            for dr, dc in NESW_RC:
-                r2, c2 = r + dr, c + dc
-                if not (0 <= r2 < width and 0 <= c2 < width):
+        assert atlas[starter[0]][starter[1]] == '.'
+        matrix_row = [inf,inf,inf,inf]
+        # flood fill atlas
+        for d_traveled in count(1): # taking this path in the real problem adds x steps
+            if not q:
+                break
+            next_q = []
+            for rc in q:
+                # invariant: r, c in range
+                r, c = rc
+                if atlas[r][c] == '#':
                     continue
-                if atlas[r2][c2] != ".":
-                    continue
-                atlas[r2][c2] = base_ch
-                q.append((r2,c2))
-    # debug_print("\n".join("".join(row) for row in atlas))
-    # debug_print()
-    raw_key = [[],[],[],[]]
-    for i in range(4):
-        for j in range(4):
-            if i == j:
-                continue
-            r,c = starters[i]
-            r2, c2 = starters[j]
-            if atlas[r][c] == atlas[r2][c2]:
-                raw_key[i].append(True)
-            else:
-                raw_key[i].append(False)
-    return tuple(tuple(rk) for rk in raw_key)
+                # invariant: rc unexplored
+                if rc in starter_to_idx:
+                    matrix_row[starter_to_idx[rc]] = d_traveled
+
+                for dr, dc in NESW_RC:
+                    r2, c2 = r + dr, c + dc
+                    if not (0 <= r2 < width and 0 <= c2 < width): continue
+                    if atlas[r2][c2] != ".": continue
+                    next_q.append((r2,c2))
+                # rc now completely explored
+                atlas[r][c] = '#'
+            q = next_q
+        whole_matrix.append(tuple(matrix_row))
+
+    return tuple(whole_matrix)
+
+def draw_recursive():
+    # TODO: this is my next task, I think
+    pass
 
 def parse_recursive(room: Sequence[str], mundane_dict: dict[str, AdjMatrix]):
     # assume but check that the resultant can only be entered from the top center
