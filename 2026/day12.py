@@ -1,7 +1,7 @@
 from collections.abc import Sequence
+from functools import cache
 from itertools import count
 from math import inf
-from typing import Literal
 
 from utils import benchmark, test
 from utils.advent import get_input
@@ -10,24 +10,24 @@ from utils.printing import debug_print
 
 type AdjMatrix = tuple[tuple[bool,bool,bool,bool],tuple[bool,bool,bool,bool],tuple[bool,bool,bool,bool],tuple[bool,bool,bool,bool]]
 
-human = {
-    ""  : " ",
-    "ne": "└",
-    "ns": "│",
-    "nw": "┘",
-    "es": "┌",
-    "ew": "─",
-    "sw": "┐",
-    "nes": "├",
-    "new": "┴",
-    "nsw": "┤",
-    "esw": "┬",
-    "ne sw": "🮩",
-    "nw es": "🮨",
-    "nesw": "┼",
-}
 
-machine: dict[AdjMatrix, str] = dict()
+machine: dict[AdjMatrix, tuple[str,str,str]] = dict()
+human = {
+    ""  :    ("   ", "   ", "   "),
+    "ne":    (" │ ", " └─", "   "),
+    "ns":    (" │ ", " │ ", " │ "),
+    "nw":    (" │ ", "─┘ ", "   "),
+    "es":    ("   ", " ┌─", " │ "),
+    "ew":    ("   ", "───", "   "),
+    "sw":    ("   ", "─┐ ", " │ "),
+    "nes":   (" │ ", " ├─", " │ "),
+    "new":   (" │ ", "─┴─", "   "),
+    "nsw":   (" │ ", "─┤ ", " │ "),
+    "esw":   ("   ", "─┬─", " │ "),
+    "nesw":  (" │ ", "─┼─", " │ "),
+    "ne sw": (" └┐", "┐ └", "└┐ "),
+    "nw es": ("┌┘ ", "┘ ┌", " ┌┘"),
+}
 
 for k,v in human.items():
     sets = k.split()
@@ -36,12 +36,11 @@ for k,v in human.items():
         for j in range(4):
             if i == j:
                 adj[i].append(True)
-                break
+                continue
             for s in sets:
                 if "nesw"[i] in s and "nesw"[j] in s:
                     adj[i].append(True)
                     break
-                adj[i].append(False)
             else:
                 adj[i].append(False)
     key = tuple(tuple(l) for l in adj)
@@ -88,28 +87,52 @@ def parse_mundane(room: Sequence[str]) -> AdjMatrix:
 
     return tuple(whole_matrix)
 
-def draw_recursive():
-    # TODO: this is my next task, I think
+def draw_recursive(room: Sequence[str], mundane_dict: dict[str, AdjMatrix]):
+    binary_dict = {k: tuple(tuple(ch != inf for ch in row) for row in v) for k, v in mundane_dict.items()}
+    for row in room:
+        for i in range(3):
+            line = "".join([machine[binary_dict[ch]][i] for ch in row])
+            print(line)
     pass
 
-def parse_recursive(room: Sequence[str], mundane_dict: dict[str, AdjMatrix]):
-    # assume but check that the resultant can only be entered from the top center
-    pass
-
-
+@cache
 def parse(raw: str):
     recursive_raw_dict: dict[str, Sequence[str]] = dict()
     mundane_dict: dict[str, AdjMatrix] = dict()
     for room in raw.split("\n\n\n"):
         name, recursive, mundane = room.split("\n\n")
         name = name.removeprefix('Room "').removesuffix('":')
-        recursive_raw_dict[name] = recursive.splitlines()
+        recursive_raw_dict[name] = rec_lines = recursive.splitlines()
+        width = len(rec_lines)
         mundane_dict[name] = parse_mundane(mundane.splitlines())
+    return recursive_raw_dict, mundane_dict, width
 
+
+@cache
+def parse_recursive(raw: str, room_id: str, depth: int) -> AdjMatrix:
+    recursive_raw_dict, mundane_dict, width = parse(raw)
+    if depth == 0:
+        return mundane_dict[room_id]
+    raise NotImplementedError()
 
 
 def part1(raw: str):
-    parse(raw)
+    # TODO: we assume there are no loops
+    recursive_raw_dict, mundane_dict, width = parse(raw)
+    # for k, v in recursive_raw_dict.items():
+    #     print(f'Room "{k}":\n')
+    #     draw_recursive(v, mundane_dict)
+    #     print("\n\n")
+
+    atlas = recursive_raw_dict["T"]
+    start_rc = (width//2, 0)
+    end_rc = (width-1, width//2)
+
+    stack = [start_rc]
+    while stack:
+        r,c = stack.pop()
+
+
 
 
 def part2(raw: str):
@@ -188,8 +211,8 @@ def main():
     test(part1, test1, expected1)
     benchmark(part1, raw)
 
-    test(part2, test2, expected2)
-    benchmark(part2, raw)
+    # test(part2, test2, expected2)
+    # benchmark(part2, raw)
 
 
 if __name__ == "__main__":
