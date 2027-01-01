@@ -44,7 +44,7 @@ for k,v in human.items():
             else:
                 adj[i].append(False)
     key = tuple(tuple(l) for l in adj)
-    debug_print(k, key, v)
+    # debug_print(k, key, v)
     machine[key] = v
 
 
@@ -119,18 +119,38 @@ def parse_recursive(raw: str, room_id: str, depth: int) -> AdjMatrix:
 def part1(raw: str):
     # TODO: we assume there are no loops
     recursive_raw_dict, mundane_dict, width = parse(raw)
-    # for k, v in recursive_raw_dict.items():
-    #     print(f'Room "{k}":\n')
-    #     draw_recursive(v, mundane_dict)
-    #     print("\n\n")
+
+    draw_recursive("T", mundane_dict)
 
     atlas = recursive_raw_dict["T"]
     start_rc = (width//2, 0)
-    end_rc = (width-1, width//2)
+    end_rc = (width//2, width-1)
 
-    stack = [start_rc]
-    while stack:
-        r,c = stack.pop()
+    debug_print(f"{start_rc=} {end_rc=}")
+
+    def recurse(r: int, c: int, enter_side: int) -> int | float:
+        adj_row = mundane_dict[atlas[r][c]][enter_side]
+        best = inf
+        if (r,c) == end_rc:
+            debug_print("final passage:", adj_row[1])
+            return adj_row[1] - 1 # overcharged on the first step?
+        for exit_side, (dr, dc) in enumerate(NESW_RC):
+            if exit_side == enter_side:
+                continue
+            if adj_row[exit_side] == inf:
+                continue
+            r2, c2, side2 = r+dr, c+dc, (exit_side + 2) % 4
+            if not (0 <= r2 < width and 0 <= c2 < width):
+                continue
+            d_traveled = adj_row[exit_side]
+            v = recurse(r2, c2, side2)
+            if v < inf:
+                debug_print(f"{(r,c)=} {(r2,c2)=}, {d_traveled=}")
+                return v + d_traveled
+        return best
+
+
+    return recurse(*start_rc, 3)
 
 
 
@@ -209,9 +229,9 @@ def main():
     raw = get_input(__file__)
 
     test(part1, test1, expected1)
-    benchmark(part1, raw)
+    # benchmark(part1, raw)
 
-    # test(part2, test2, expected2)
+    test(part2, test2, expected2)
     # benchmark(part2, raw)
 
 
