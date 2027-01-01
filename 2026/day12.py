@@ -4,7 +4,7 @@ from itertools import count
 from math import inf
 
 from utils import benchmark, test
-from utils.advent import get_input
+from utils.advent import get_input, DEBUG
 from utils.grids import NESW_RC
 from utils.printing import debug_print
 
@@ -13,20 +13,20 @@ type AdjMatrix = tuple[tuple[bool,bool,bool,bool],tuple[bool,bool,bool,bool],tup
 
 machine: dict[AdjMatrix, tuple[str,str,str]] = dict()
 human = {
-    ""  :    ("   ", "   ", "   "),
-    "ne":    (" │ ", " └─", "   "),
-    "ns":    (" │ ", " │ ", " │ "),
-    "nw":    (" │ ", "─┘ ", "   "),
-    "es":    ("   ", " ┌─", " │ "),
-    "ew":    ("   ", "───", "   "),
-    "sw":    ("   ", "─┐ ", " │ "),
-    "nes":   (" │ ", " ├─", " │ "),
-    "new":   (" │ ", "─┴─", "   "),
-    "nsw":   (" │ ", "─┤ ", " │ "),
-    "esw":   ("   ", "─┬─", " │ "),
-    "nesw":  (" │ ", "─┼─", " │ "),
-    "ne sw": (" └┐", "┐ └", "└┐ "),
-    "nw es": ("┌┘ ", "┘ ┌", " ┌┘"),
+    ""  :    ("       ", "       ", "       "),
+    "ne":    ("   │   ", "   └───", "       "),
+    "ns":    ("   │   ", "   │   ", "   │   "),
+    "nw":    ("   │   ", "───┘   ", "       "),
+    "es":    ("       ", "   ┌───", "   │   "),
+    "ew":    ("       ", "───────", "       "),
+    "sw":    ("       ", "───┐   ", "   │   "),
+    "nes":   ("   │   ", "   ├───", "   │   "),
+    "new":   ("   │   ", "───┴───", "       "),
+    "nsw":   ("   │   ", "───┤   ", "   │   "),
+    "esw":   ("       ", "───┬───", "   │   "),
+    "nesw":  ("   │   ", "───┼───", "   │   "),
+    "ne sw": ("   └┐  ", "──┐ └──", "  └┐   "),
+    "nw es": ("  ┌┘   ", "──┘ ┌──", "   ┌┘  "),
 }
 
 for k,v in human.items():
@@ -93,7 +93,7 @@ def draw_recursive(room: Sequence[str], mundane_dict: dict[str, AdjMatrix]):
         for i in range(3):
             line = "".join([machine[binary_dict[ch]][i] for ch in row])
             print(line)
-    pass
+    print()
 
 @cache
 def parse(raw: str):
@@ -108,21 +108,14 @@ def parse(raw: str):
     return recursive_raw_dict, mundane_dict, width
 
 
-@cache
-def parse_recursive(raw: str, room_id: str, depth: int) -> AdjMatrix:
-    recursive_raw_dict, mundane_dict, width = parse(raw)
-    if depth == 0:
-        return mundane_dict[room_id]
-    raise NotImplementedError()
-
-
 def part1(raw: str):
     # TODO: we assume there are no loops
     recursive_raw_dict, mundane_dict, width = parse(raw)
 
-    draw_recursive("T", mundane_dict)
 
     atlas = recursive_raw_dict["T"]
+    if DEBUG:
+        draw_recursive(atlas, mundane_dict)
     start_rc = (width//2, 0)
     end_rc = (width//2, width-1)
 
@@ -153,10 +146,50 @@ def part1(raw: str):
     return recurse(*start_rc, 3)
 
 
+@cache
+def parse_recursive(raw: str, room_id: str, depth: int) -> AdjMatrix:
+    recursive_raw_dict, mundane_dict, width = parse(raw)
+    if depth == 0:
+        return mundane_dict[room_id]
+    atlas = recursive_raw_dict[room_id]
+
+    door_rc_list = (
+        (0, width // 2),
+        (width // 2, width - 1), # East
+        (width - 1, width // 2),
+        (width // 2, 0), # west
+    )
+
+    adj_mat = [[inf] * 4 for _ in range(4)]
+
+    row_in_progress = [inf, inf, inf, inf]
+
+    def recurse(r: int, c: int, enter_side: int, d_traveled):
+        adj_row = parse_recursive(raw, atlas[r][c], depth - 1)[enter_side]
+        if (r, c) in door_rc_list:
+            out_side = door_rc_list.index((r, c))
+            row_in_progress[out_side] = d_traveled + adj_row[out_side]
+        for exit_side, (dr, dc) in enumerate(NESW_RC):
+            if exit_side == enter_side:
+                continue
+            if adj_row[exit_side] == inf:
+                continue
+            r2, c2, side2 = r + dr, c + dc, (exit_side + 2) % 4
+            if not (0 <= r2 < width and 0 <= c2 < width):
+                continue
+            recurse(r2, c2, side2, d_traveled + adj_row[exit_side])
+
+    for enter_side, (start_r, start_c) in enumerate(door_rc_list):
+        row_in_progress = [inf, inf, inf, inf]
+        recurse(start_r, start_c, enter_side, 0)
+        adj_mat[enter_side] = row_in_progress
+    return tuple(tuple(row) for row in adj_mat)
+
+
 
 
 def part2(raw: str):
-    parse(raw)
+    return parse_recursive(raw, 'T', 9)[3][1] - 1
 
 
 test1 = """Room "T":
@@ -229,10 +262,10 @@ def main():
     raw = get_input(__file__)
 
     test(part1, test1, expected1)
-    # benchmark(part1, raw)
+    benchmark(part1, raw)
 
     test(part2, test2, expected2)
-    # benchmark(part2, raw)
+    benchmark(part2, raw)
 
 
 if __name__ == "__main__":
